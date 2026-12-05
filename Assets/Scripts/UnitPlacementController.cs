@@ -34,6 +34,8 @@ public class UnitPlacementController : MonoBehaviour
         if (!isPlacing)
         {
             cursorIndicator.Hide();
+            rangeIndicator.Hide();
+            if (ghost != null) ghost.SetActive(false);
             if (zoneOverlay != null) zoneOverlay.SetActive(false);
             return;
         }
@@ -84,6 +86,82 @@ public class UnitPlacementController : MonoBehaviour
         bool valid = IsValidPosition(hit.point, false);
         Color c = valid ? new Color(0.3f, 0.7f, 1f, 0.95f) : new Color(1f, 0.25f, 0.2f, 0.95f);
         cursorIndicator.Show(hit.point, 0.45f, c, VfxLibrary.Ring);
+
+        // Прев'ю: напівпрозорий "привид" юніта та коло його дальності атаки.
+        if (ghost == null || ghostSource != selectedPrefab)
+            BuildGhost();
+
+        if (ghost != null)
+        {
+            ghost.SetActive(true);
+            Vector3 p = hit.point;
+            p.y = battlefieldCollider.bounds.max.y + spawnHeightOffset;
+            ghost.transform.position = p;
+            ghost.transform.rotation = Quaternion.identity;
+            VfxLibrary.SetColor(ghostMaterial, valid ? new Color(0.45f, 0.75f, 1f, 0.45f) : new Color(1f, 0.3f, 0.25f, 0.45f));
+        }
+
+        UnitCombat combat = selectedPrefab != null ? selectedPrefab.GetComponent<UnitCombat>() : null;
+        if (combat != null && combat.attackRange > 1.2f)
+            rangeIndicator.Show(hit.point, combat.attackRange, new Color(1f, 1f, 1f, valid ? 0.25f : 0.1f), VfxLibrary.Ring);
+        else
+            rangeIndicator.Hide();
+    }
+
+    private GameObject ghost;
+    private GameObject ghostSource;
+    private Material ghostMaterial;
+    private readonly TargetIndicator rangeIndicator = new TargetIndicator();
+
+    // Копія лише видимої частини префаба (без скриптів), напівпрозора.
+    private void BuildGhost()
+    {
+        if (ghost != null) Destroy(ghost);
+        ghostSource = selectedPrefab;
+        if (selectedPrefab == null) return;
+
+        if (ghostMaterial == null)
+            ghostMaterial = VfxLibrary.CreateMaterial(false, null);
+
+        ghost = new GameObject("PlacementGhost");
+        Matrix4x4 rootInv = selectedPrefab.transform.worldToLocalMatrix;
+
+        foreach (MeshFilter mf in selectedPrefab.GetComponentsInChildren<MeshFilter>(true))
+        {
+            Renderer r = mf.GetComponent<Renderer>();
+            if (mf.sharedMesh == null || r == null || !mf.gameObject.activeSelf) continue;
+            AddGhostPart(mf.sharedMesh, rootInv * mf.transform.localToWorldMatrix);
+        }
+
+        foreach (SkinnedMeshRenderer smr in selectedPrefab.GetComponentsInChildren<SkinnedMeshRenderer>(true))
+        {
+            if (smr.sharedMesh == null) continue;
+            AddGhostPart(smr.sharedMesh, rootInv * smr.transform.localToWorldMatrix);
+        }
+
+        ghost.transform.localScale = selectedPrefab.transform.localScale;
+    }
+
+    private void AddGhostPart(Mesh mesh, Matrix4x4 local)
+    {
+        GameObject part = new GameObject("Part");
+        part.transform.SetParent(ghost.transform, false);
+        part.transform.localPosition = local.GetColumn(3);
+        part.transform.localRotation = local.rotation;
+        part.transform.localScale = local.lossyScale;
+
+        // Колір вершин потрібен частинковому шейдеру.
+        Mesh copy = Instantiate(mesh);
+        Color[] colors = new Color[copy.vertexCount];
+        for (int i = 0; i < colors.Length; i++) colors[i] = Color.white;
+        copy.colors = colors;
+
+        part.AddComponent<MeshFilter>().sharedMesh = copy;
+        MeshRenderer mr = part.AddComponent<MeshRenderer>();
+        Material[] mats = new Material[Mathf.Max(1, copy.subMeshCount)];
+        for (int i = 0; i < mats.Length; i++) mats[i] = ghostMaterial;
+        mr.sharedMaterials = mats;
+        mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
     }
 
     private void ShowZoneOverlay()

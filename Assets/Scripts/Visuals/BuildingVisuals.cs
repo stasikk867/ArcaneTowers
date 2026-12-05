@@ -19,6 +19,12 @@ public class BuildingVisuals : MonoBehaviour
 
         if (health != null)
             health.OnDamaged += HandleDamaged;
+
+        // Прапор кольору команди на верхівці будівлі.
+        bool isPlayer = team == null || team.isPlayerBuilding;
+        Bounds b = GetBounds(gameObject);
+        WavingFlag.Create(transform, new Vector3(b.center.x + b.extents.x * 0.45f, b.max.y, b.center.z),
+            VfxLibrary.TeamColor(isPlayer), health != null && health.isMainCastle ? 1.25f : 1f);
     }
 
     private void OnDestroy()
@@ -286,5 +292,115 @@ public class CameraShake : MonoBehaviour
         float k = duration > 0f ? timeLeft / duration : 0f;
         offset = Random.insideUnitSphere * strength * k;
         transform.position += offset;
+    }
+}
+
+// Прапор, що майорить на вітрі (анімація вершин сітки).
+public class WavingFlag : MonoBehaviour
+{
+    private Mesh mesh;
+    private Vector3[] baseVerts;
+    private Vector3[] verts;
+    private float seed;
+
+    public static void Create(Transform parent, Vector3 basePos, Color color, float scale)
+    {
+        GameObject root = new GameObject("Flag");
+        root.transform.SetParent(parent, true);
+        root.transform.position = basePos;
+
+        Shader lit = Shader.Find("Universal Render Pipeline/Lit");
+
+        // Флагшток.
+        GameObject pole = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+        Object.Destroy(pole.GetComponent<Collider>());
+        pole.transform.SetParent(root.transform, false);
+        pole.transform.localScale = new Vector3(0.06f, 0.42f * scale, 0.06f);
+        pole.transform.position = basePos + Vector3.up * 0.42f * scale;
+        Material poleMat = new Material(lit);
+        poleMat.SetColor("_BaseColor", new Color(0.35f, 0.25f, 0.15f));
+        pole.GetComponent<Renderer>().sharedMaterial = poleMat;
+
+        GameObject knob = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+        Object.Destroy(knob.GetComponent<Collider>());
+        knob.transform.SetParent(root.transform, false);
+        knob.transform.localScale = Vector3.one * 0.07f;
+        knob.transform.position = basePos + Vector3.up * 0.85f * scale;
+        Material gold = new Material(lit);
+        gold.SetColor("_BaseColor", new Color(1f, 0.8f, 0.3f));
+        gold.SetFloat("_Metallic", 0.6f);
+        knob.GetComponent<Renderer>().sharedMaterial = gold;
+
+        // Полотнище.
+        GameObject cloth = new GameObject("Cloth");
+        cloth.transform.SetParent(root.transform, false);
+        cloth.transform.position = basePos + Vector3.up * 0.8f * scale;
+        cloth.transform.localScale = Vector3.one * scale;
+        cloth.transform.rotation = Quaternion.identity; // полотнище обернене до камери
+
+        WavingFlag flag = cloth.AddComponent<WavingFlag>();
+        flag.Build(color);
+    }
+
+    private void Build(Color color)
+    {
+        const int sx = 8, sy = 4;
+        const float w = 0.55f, h = 0.34f;
+
+        mesh = new Mesh { name = "Flag" };
+        baseVerts = new Vector3[(sx + 1) * (sy + 1)];
+        Vector2[] uv = new Vector2[baseVerts.Length];
+        int[] tris = new int[sx * sy * 6];
+
+        for (int y = 0; y <= sy; y++)
+            for (int x = 0; x <= sx; x++)
+            {
+                int i = y * (sx + 1) + x;
+                baseVerts[i] = new Vector3(x / (float)sx * w, -y / (float)sy * h, 0f);
+                uv[i] = new Vector2(x / (float)sx, 1f - y / (float)sy);
+            }
+
+        int t = 0;
+        for (int y = 0; y < sy; y++)
+            for (int x = 0; x < sx; x++)
+            {
+                int i = y * (sx + 1) + x;
+                tris[t++] = i; tris[t++] = i + 1; tris[t++] = i + sx + 1;
+                tris[t++] = i + 1; tris[t++] = i + sx + 2; tris[t++] = i + sx + 1;
+            }
+
+        verts = (Vector3[])baseVerts.Clone();
+        mesh.vertices = verts;
+        mesh.uv = uv;
+        mesh.triangles = tris;
+        mesh.RecalculateNormals();
+
+        gameObject.AddComponent<MeshFilter>().sharedMesh = mesh;
+        MeshRenderer mr = gameObject.AddComponent<MeshRenderer>();
+        Material m = new Material(Shader.Find("Universal Render Pipeline/Lit"));
+        m.SetColor("_BaseColor", color);
+        m.SetFloat("_Cull", 0f);
+        m.SetFloat("_Smoothness", 0.2f);
+        mr.sharedMaterial = m;
+
+        seed = Random.Range(0f, 10f);
+    }
+
+    private void Update()
+    {
+        if (mesh == null) return;
+        float time = Time.time * 4f + seed;
+
+        for (int i = 0; i < verts.Length; i++)
+        {
+            Vector3 v = baseVerts[i];
+            float k = v.x / 0.55f; // біля флагштока не рухається
+            v.z = Mathf.Sin(time - v.x * 14f) * 0.05f * k;
+            v.y += Mathf.Sin(time * 0.7f - v.x * 9f) * 0.012f * k;
+            verts[i] = v;
+        }
+
+        mesh.vertices = verts;
+        mesh.RecalculateNormals();
     }
 }

@@ -31,6 +31,8 @@ public class HudController : MonoBehaviour
         public Image frame;
         public Image glow;
         public Image icon;
+        public Image inner;
+        public Image iconShadow;
         public TMP_Text title;
         public TMP_Text cost;
         public Image costGem;
@@ -115,6 +117,7 @@ public class HudController : MonoBehaviour
         BuildTopBar();
         BuildCards();
         BuildEnergyBar();
+        BuildTooltip();
         BuildResultPanel();
         BuildBanner();
         BuildBuildingBars();
@@ -236,7 +239,7 @@ public class HudController : MonoBehaviour
 
             float x = 180f + i * (cardW + gap) + cardW * 0.5f;
             Image frame = Panel(tray.rectTransform, "Card" + i, new Vector2(0f, 1f), new Vector2(x, -14f), new Vector2(cardW, cardH),
-                new Color(0.2f, 0.25f, 0.45f));
+                new Color(0.86f, 0.74f, 0.45f)); // золота рамка
             frame.rectTransform.pivot = new Vector2(0.5f, 1f);
             v.rect = frame.rectTransform;
             v.frame = frame;
@@ -247,14 +250,38 @@ public class HudController : MonoBehaviour
             v.glow.type = Image.Type.Sliced;
             v.glow.rectTransform.SetSiblingIndex(v.rect.GetSiblingIndex());
 
-            Image shine = NewImage(v.rect, "Shine", UiArt.Gradient(), new Color(1f, 1f, 1f, 0.12f));
-            Stretch(shine.rectTransform, 4f);
+            // Основне поле карти (колір залежить від типу) з градієнтом.
+            v.inner = NewImage(v.rect, "Inner", UiArt.RoundedRect(), new Color(0.2f, 0.3f, 0.55f));
+            v.inner.type = Image.Type.Sliced;
+            Stretch(v.inner.rectTransform, 5f);
+
+            Image shade = NewImage(v.rect, "Shade", UiArt.Gradient(), new Color(0f, 0f, 0f, 0.35f));
+            Stretch(shade.rectTransform, 5f);
+            shade.rectTransform.localScale = new Vector3(1f, -1f, 1f); // темніше донизу
+
+            Image shine = NewImage(v.rect, "Shine", UiArt.Gradient(), new Color(1f, 1f, 1f, 0.16f));
+            Stretch(shine.rectTransform, 6f);
+            shine.rectTransform.anchorMin = new Vector2(0f, 0.55f);
+
+            // Світле коло за іконкою.
+            Image halo = NewImage(v.rect, "Halo", VfxLibrary.SoftCircleSprite, new Color(1f, 1f, 1f, 0.28f));
+            Place(halo.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0f, 16f), new Vector2(150f, 150f));
+
+            Image iconShadow = NewImage(v.rect, "IconShadow", null, new Color(0f, 0f, 0f, 0.35f));
+            Place(iconShadow.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(4f, 9f), new Vector2(104f, 104f));
+            v.iconShadow = iconShadow;
 
             v.icon = NewImage(v.rect, "Icon", null, Color.white);
             Place(v.icon.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0f, 14f), new Vector2(104f, 104f));
 
+            // Стрічка з назвою внизу.
+            Image ribbon = NewImage(v.rect, "Ribbon", UiArt.RoundedRect(10), new Color(0.05f, 0.04f, 0.1f, 0.75f));
+            ribbon.type = Image.Type.Sliced;
+            Place(ribbon.rectTransform, new Vector2(0.5f, 0f), new Vector2(0f, 10f), new Vector2(cardW - 16f, 34f));
+            ribbon.rectTransform.pivot = new Vector2(0.5f, 0f);
+
             v.title = Text(v.rect, "", 22, Color.white, TextAlignmentOptions.Center);
-            Place(v.title.rectTransform, new Vector2(0.5f, 0f), new Vector2(0f, 24f), new Vector2(cardW - 10f, 30f));
+            Place(v.title.rectTransform, new Vector2(0.5f, 0f), new Vector2(0f, 27f), new Vector2(cardW - 20f, 30f));
             v.title.enableAutoSizing = true;
             v.title.fontSizeMin = 14;
             v.title.fontSizeMax = 22;
@@ -279,11 +306,95 @@ public class HudController : MonoBehaviour
             b.onClick.AddListener(() => OnCardClicked(slot));
 
             EventTrigger trigger = frame.gameObject.AddComponent<EventTrigger>();
-            AddTrigger(trigger, EventTriggerType.PointerEnter, () => v.hover = 1f);
-            AddTrigger(trigger, EventTriggerType.PointerExit, () => v.hover = 0f);
+            AddTrigger(trigger, EventTriggerType.PointerEnter, () => { v.hover = 1f; hoveredSlot = slot; });
+            AddTrigger(trigger, EventTriggerType.PointerExit, () => { v.hover = 0f; if (hoveredSlot == slot) hoveredSlot = -1; });
 
             cardViews.Add(v);
         }
+    }
+
+    // ---------- підказка до карти ----------
+    private int hoveredSlot = -1;
+    private RectTransform tooltip;
+    private TMP_Text tooltipTitle;
+    private TMP_Text tooltipBody;
+
+    private void BuildTooltip()
+    {
+        Image box = Panel(root, "Tooltip", new Vector2(0.5f, 0f), new Vector2(40f, 330f), new Vector2(520f, 150f),
+            new Color(0.06f, 0.05f, 0.11f, 0.94f));
+        box.rectTransform.pivot = new Vector2(0.5f, 0f);
+        tooltip = box.rectTransform;
+
+        tooltipTitle = Text(tooltip, "", 30, new Color(1f, 0.85f, 0.4f), TextAlignmentOptions.TopLeft);
+        tooltipTitle.fontStyle = FontStyles.Bold;
+        Place(tooltipTitle.rectTransform, new Vector2(0.5f, 1f), new Vector2(0f, -14f), new Vector2(480f, 40f));
+
+        tooltipBody = Text(tooltip, "", 21, new Color(1f, 1f, 1f, 0.9f), TextAlignmentOptions.TopLeft);
+        tooltipBody.textWrappingMode = TextWrappingModes.Normal;
+        Place(tooltipBody.rectTransform, new Vector2(0.5f, 1f), new Vector2(0f, -56f), new Vector2(480f, 90f));
+
+        tooltip.gameObject.SetActive(false);
+    }
+
+    private void UpdateTooltip()
+    {
+        if (tooltip == null) return;
+
+        if (hoveredSlot < 0 || deck == null || hoveredSlot >= deck.cards.Count || deck.PendingCard != null)
+        {
+            tooltip.gameObject.SetActive(false);
+            return;
+        }
+
+        CardDeckManager.Card card = deck.cards[hoveredSlot];
+        string id = CardLibrary.IdFromName(card.cardName);
+        CardLibrary.Def d = CardLibrary.Get(id);
+
+        tooltip.gameObject.SetActive(true);
+        tooltipTitle.text = (d != null ? d.title : card.cardName) + "  <size=22><color=#d58cff>" + card.energyCost + " енергії</color></size>";
+        tooltipBody.text = (d != null ? d.description.Replace("НОВИЙ. ", "").Replace("НОВА. ", "") : "") + "\n<color=#9fb3c8>" + StatsLine(id) + "</color>";
+
+        float x = cardViews[hoveredSlot].rect.position.x;
+        tooltip.position = new Vector3(x, tooltip.position.y, 0f);
+    }
+
+    private string StatsLine(string id)
+    {
+        GameObject prefab = PrefabFor(id);
+        if (prefab != null)
+        {
+            UnitHealth h = prefab.GetComponent<UnitHealth>();
+            UnitCombat c = prefab.GetComponent<UnitCombat>();
+            UnitTeam t = prefab.GetComponent<UnitTeam>();
+            string targets = c == null ? "" :
+                c.attacksBuildingsOnly ? "лише будівлі" :
+                (c.attacksGround ? "наземні" : "") + (c.attacksAir ? (c.attacksGround ? " + повітряні" : "повітряні") : "") +
+                (c.attacksBuildings ? " + будівлі" : "");
+            return "HP " + (h != null ? h.maxHealth : 0) +
+                   "  •  Шкода " + (c != null ? c.damage : 0) +
+                   "  •  Дальність " + (c != null ? c.attackRange.ToString("0.#") : "-") +
+                   (t != null && t.isFlying ? "  •  Літає" : "") +
+                   "\nЦілі: " + targets;
+        }
+
+        if (spells != null)
+        {
+            if (id == "fireball") return "Шкода " + spells.fireballDamage + "  •  Радіус " + spells.fireballRadius;
+            if (id == "healing") return "Лікує " + spells.healingAmount + " HP  •  Радіус " + spells.healingRadius;
+            if (id == "frost") return "Шкода " + spells.frostDamage + "  •  Заморожує на " + spells.frostDuration + " с";
+        }
+        return "";
+    }
+
+    private GameObject PrefabFor(string id)
+    {
+        if (id == "mage" || id == "spirit") return CardLibrary.GetUnitPrefab(id);
+        if (ai == null) return null;
+        foreach (EnemyAIController.EnemyCard c in ai.cards)
+            if (c != null && c.prefab != null && CardLibrary.IdFromName(c.cardName) == id)
+                return c.prefab;
+        return null;
     }
 
     private void BuildEnergyBar()
@@ -449,6 +560,7 @@ public class HudController : MonoBehaviour
         UpdateScore();
         UpdateBuildingBars();
         UpdateHint();
+        UpdateTooltip();
         UpdateBanner();
         UpdateResult();
     }
@@ -563,9 +675,10 @@ public class HudController : MonoBehaviour
         bool spell = icon == UiArt.Icon.Fireball || icon == UiArt.Icon.Healing || icon == UiArt.Icon.Frost;
 
         v.icon.sprite = UiArt.GetIcon(icon);
+        v.iconShadow.sprite = v.icon.sprite;
         v.title.text = DisplayName(card);
         v.cost.text = card.energyCost.ToString();
-        v.frame.color = spell ? new Color(0.42f, 0.2f, 0.5f) : new Color(0.18f, 0.3f, 0.55f);
+        v.inner.color = spell ? new Color(0.5f, 0.24f, 0.62f) : new Color(0.2f, 0.38f, 0.7f);
     }
 
     private void UpdateEnergy()

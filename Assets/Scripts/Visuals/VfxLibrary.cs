@@ -55,6 +55,18 @@ public static class VfxLibrary
         }
     }
 
+    private static Sprite softCircleSprite;
+
+    public static Sprite SoftCircleSprite
+    {
+        get
+        {
+            if (softCircleSprite == null)
+                softCircleSprite = Sprite.Create(SoftCircle, new Rect(0, 0, 64, 64), new Vector2(0.5f, 0.5f));
+            return softCircleSprite;
+        }
+    }
+
     public static Texture2D Smoke
     {
         get
@@ -616,6 +628,7 @@ public static class VfxLibrary
         additiveMat = null; alphaMat = null;
         softCircle = null; ringTex = null; runeCircleTex = null; scorchTex = null; smokeTex = null;
         runner = null;
+        softCircleSprite = null;
     }
 
     public static VfxRunner Runner

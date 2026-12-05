@@ -57,7 +57,20 @@ public class UnitMovement : MonoBehaviour
 
         laneRoute.UpdateBridgeProgress();
 
-        if (!laneRoute.HasCrossedBridge)
+        // 1. Ворожий юніт поруч має пріоритет: зупиняємось і б'ємося з ним
+        //    (раніше до переходу мосту юніт ігнорував ворогів і йшов далі).
+        if (Time.time >= nextEnemyScan || !IsTargetValid(nearbyEnemy))
+        {
+            nearbyEnemy = FindReachableEnemyUnit();
+            nextEnemyScan = Time.time + 0.2f;
+        }
+
+        if (nearbyEnemy != null)
+        {
+            currentTarget = nearbyEnemy;
+            MoveTowardsTarget(nearbyEnemy);
+        }
+        else if (!laneRoute.HasCrossedBridge)
         {
             currentTarget = null;
             MoveToBridge();
@@ -78,12 +91,72 @@ public class UnitMovement : MonoBehaviour
                 MoveForward();
         }
 
+        KeepDistanceFromAllies();
+
         if (myTeam.isFlying)
         {
             Vector3 position = transform.position;
             position.y = targetHeight;
             transform.position = position;
         }
+    }
+
+    private Transform nearbyEnemy;
+    private float nextEnemyScan;
+
+    // Список усіх юнітів — для розштовхування, щоб не стояли один в одному.
+    private static readonly System.Collections.Generic.List<UnitMovement> all =
+        new System.Collections.Generic.List<UnitMovement>();
+
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+    private static void ResetStatics() => all.Clear();
+
+    private void OnEnable() => all.Add(this);
+    private void OnDisable() => all.Remove(this);
+
+    // Найближчий ворожий юніт, до якого можна дійти: на тому ж березі річки
+    // (або юніт літає / вже перейшов міст). Голем ворогів-юнітів ігнорує.
+    private Transform FindReachableEnemyUnit()
+    {
+        if (myCombat == null || myCombat.attacksBuildingsOnly)
+            return null;
+
+        Transform enemy = FindNearestEnemyUnit();
+        if (enemy == null)
+            return null;
+
+        if (myTeam.isFlying || laneRoute.HasCrossedBridge)
+            return enemy;
+
+        float riverZ = laneRoute.bridgeZ;
+        bool sameSide = Mathf.Sign(enemy.position.z - riverZ) == Mathf.Sign(transform.position.z - riverZ);
+        return sameSide ? enemy : null;
+    }
+
+    private void KeepDistanceFromAllies()
+    {
+        const float minDist = 0.42f;
+        Vector3 push = Vector3.zero;
+        Vector3 me = transform.position;
+
+        foreach (UnitMovement other in all)
+        {
+            if (other == this || other == null || other.myTeam == null) continue;
+            if (other.myTeam.isFlying != myTeam.isFlying) continue;
+
+            Vector3 d = me - other.transform.position;
+            d.y = 0f;
+            float dist = d.magnitude;
+            if (dist >= minDist) continue;
+
+            if (dist < 0.001f)
+                d = new Vector3(Random.Range(-1f, 1f), 0f, Random.Range(-1f, 1f));
+
+            push += d.normalized * (minDist - dist);
+        }
+
+        if (push.sqrMagnitude > 0f)
+            transform.position += Vector3.ClampMagnitude(push, moveSpeed * Time.deltaTime);
     }
 
     private bool IsTargetValid(Transform target)
