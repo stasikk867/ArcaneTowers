@@ -1,0 +1,15 @@
+fileFormatVersion: 2
+guid: 045c64a157f6bab499b1152b20bb36a5
+NativeFormatImporter:
+  externalObjects: {}
+  mainObjectFileID: 11400000
+  userData: 
+  assetBundleName: 
+  assetBundleVariant: 
+AssetOrigin:
+  serializedVersion: 1
+  productId: 321592
+  packageName: Flying Drone Character
+  packageVersion: 1.0
+  assetPath: Assets/3D Models/Characters/Robots/FlyingDrone/Example/Scene/Scene/Global Volume Profile.asset
+  uploadId: 761089

@@ -1,0 +1,244 @@
+
+using System;
+using System.Collections.Generic;
+using UnityEngine;
+using UnityEngine.UI;
+using TMPro;
+using UnityEngine.Events;
+
+public class CardDeckManager : MonoBehaviour
+{
+    [Serializable]
+    public class Card
+    {
+        public string cardName;
+        public int energyCost;
+        public Button button;
+        public TMP_Text cardText;
+        public UnityEvent action;
+    }
+
+    [Header("Deck Settings")]
+    public EnergySystem energySystem;
+    public List<Card> cards = new List<Card>();
+    public int availableCards = 4;
+
+    private bool actionInProgress;
+
+    private void Start()
+    {
+        if (energySystem == null)
+        {
+            Debug.LogError("CardDeckManager: EnergySystem is missing!");
+            return;
+        }
+
+        if (cards.Count != 6)
+        {
+            Debug.LogError("Deck must contain exactly 6 cards!");
+            return;
+        }
+
+        foreach (Card card in cards)
+        {
+            if (card.button == null)
+            {
+                Debug.LogError(
+                    "Missing button for card: " + card.cardName
+                );
+                continue;
+            }
+
+            Card capturedCard = card;
+
+            card.button.onClick.RemoveAllListeners();
+
+            card.button.onClick.AddListener(
+                () => UseCard(capturedCard)
+            );
+        }
+
+        RefreshDeck();
+    }
+
+    private void UseCard(Card selectedCard)
+    {
+        if (actionInProgress)
+        {
+            Debug.Log("Спочатку завершіть поточну дію!");
+            return;
+        }
+
+        int index = cards.IndexOf(selectedCard);
+
+        if (index < 0 || index >= availableCards)
+            return;
+
+        if (selectedCard.action == null ||
+            selectedCard.action.GetPersistentEventCount() == 0)
+        {
+            Debug.LogWarning(
+                "No action assigned to " + selectedCard.cardName
+            );
+            return;
+        }
+
+        if (energySystem.currentEnergy < selectedCard.energyCost)
+        {
+            Debug.Log(
+                "Недостатньо енергії для " + selectedCard.cardName
+            );
+            return;
+        }
+
+        string methodName =
+            selectedCard.action.GetPersistentMethodName(0);
+
+        Debug.Log(
+            "Вибрана картка: " + selectedCard.cardName +
+            " | Метод: " + methodName
+        );
+
+        // FIREBALL І HEALING
+        if (methodName == "SelectFireball" ||
+            methodName == "SelectHealing")
+        {
+            SpellController spellController =
+                GetSpellController(selectedCard);
+
+            if (spellController == null)
+            {
+                Debug.LogError("SpellController не знайдено!");
+                return;
+            }
+
+            bool isFireball = methodName == "SelectFireball";
+
+            actionInProgress = true;
+
+            spellController.BeginCardSpell(
+                isFireball,
+                () => CompleteCardUse(selectedCard),
+                CancelCardAction
+            );
+
+            return;
+        }
+
+        // WARRIOR, ARCHER, GOLEM, DRONE
+        IUnitCardSpawner unitSpawner =
+            GetUnitCardSpawner(selectedCard);
+
+        if (unitSpawner != null)
+        {
+            actionInProgress = true;
+
+            bool started = unitSpawner.BeginCardPlacement(
+                () => CompleteCardUse(selectedCard),
+                CancelCardAction
+            );
+
+            if (!started)
+                actionInProgress = false;
+
+            return;
+        }
+
+        // Резервний варіант
+        float energyBefore = energySystem.currentEnergy;
+
+        selectedCard.action.Invoke();
+
+        float energySpent =
+            energyBefore - energySystem.currentEnergy;
+
+        if (energySpent >= selectedCard.energyCost - 0.001f)
+        {
+            CompleteCardUse(selectedCard);
+        }
+        else
+        {
+            Debug.Log(
+                "Картка не була використана: " +
+                selectedCard.cardName
+            );
+        }
+    }
+
+    private SpellController GetSpellController(Card card)
+    {
+        UnityEngine.Object target =
+            card.action.GetPersistentTarget(0);
+
+        if (target is SpellController controller)
+            return controller;
+
+        if (target is GameObject targetObject)
+            return targetObject.GetComponent<SpellController>();
+
+        if (target is Component targetComponent)
+            return targetComponent.GetComponent<SpellController>();
+
+        return null;
+    }
+
+    private IUnitCardSpawner GetUnitCardSpawner(Card card)
+    {
+        UnityEngine.Object target =
+            card.action.GetPersistentTarget(0);
+
+        if (target is IUnitCardSpawner spawner)
+            return spawner;
+
+        if (target is GameObject targetObject)
+            return targetObject.GetComponent<IUnitCardSpawner>();
+
+        if (target is Component targetComponent)
+            return targetComponent.GetComponent<IUnitCardSpawner>();
+
+        return null;
+    }
+
+    public void CompleteCardUse(Card card)
+    {
+        int index = cards.IndexOf(card);
+
+        if (index < 0)
+            return;
+
+        cards.RemoveAt(index);
+        cards.Add(card);
+
+        actionInProgress = false;
+
+        RefreshDeck();
+
+        Debug.Log("Картку використано: " + card.cardName);
+    }
+
+    public void CancelCardAction()
+    {
+        actionInProgress = false;
+
+        Debug.Log("Дію картки скасовано.");
+    }
+
+    private void RefreshDeck()
+    {
+        for (int i = 0; i < cards.Count; i++)
+        {
+            Card card = cards[i];
+
+            if (card.button == null)
+                continue;
+
+            card.button.gameObject.SetActive(i < availableCards);
+
+            if (card.cardText != null)
+            {
+                card.cardText.text =
+                    card.cardName + " (" + card.energyCost + ")";
+            }
+        }
+    }
+}
