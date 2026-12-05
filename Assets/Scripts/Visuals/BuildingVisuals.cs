@@ -31,9 +31,10 @@ public class BuildingVisuals : MonoBehaviour
         // Прапор на задньому зовнішньому куті даху (не закриває башту й кристал).
         float side = Mathf.Abs(b.center.x) < 0.5f ? 1f : Mathf.Sign(b.center.x);
         float back = isPlayer ? -1f : 1f; // далі від центру поля
-        WavingFlag.Create(transform,
-            new Vector3(b.center.x + side * b.extents.x * 0.62f, b.max.y - 0.04f, b.center.z + back * b.extents.z * 0.55f),
-            VfxLibrary.TeamColor(isPlayer), castle ? 1.2f : 0.9f);
+        if (!castle) // на головних фортецях прапорів немає — там кристал
+            WavingFlag.Create(transform,
+                new Vector3(b.center.x + side * b.extents.x * 0.62f, b.max.y - 0.04f, b.center.z + back * b.extents.z * 0.55f),
+                VfxLibrary.TeamColor(isPlayer), 0.9f);
     }
 
     private void OnDestroy()

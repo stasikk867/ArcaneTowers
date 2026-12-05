@@ -29,7 +29,12 @@ public class MainMenuController : MonoBehaviour
     private RectTransform root;
     private CanvasGroup group;
     private TMP_Text title;
-    private TMP_Text difficultyLabel;
+    private Image emblem;
+    private TMP_Text titleShadow;
+    private Image panel;
+    private readonly Image[] difficultyButtons = new Image[3];
+    private RectTransform deckStrip;
+    private float openTime;
     private GameObject rulesPanel;
 
     private float orbitAngle;
@@ -110,32 +115,63 @@ public class MainMenuController : MonoBehaviour
         Anchor(bottom.rectTransform, new Vector2(0f, 0f), new Vector2(1f, 0.6f));
         bottom.rectTransform.localScale = new Vector3(1f, -1f, 1f);
 
-        // Назва гри.
-        title = Txt(root, "ARCANE TOWERS", 150, Color.white);
+        // Емблема-кристал над назвою.
+        emblem = Img(root, UiArt.GetIcon(UiArt.Icon.Crystal), Color.white);
+        Place(emblem.rectTransform, new Vector2(0.5f, 1f), new Vector2(0f, -30f), new Vector2(120f, 120f));
+
+        // Назва гри з тінню.
+        TMP_Text shadow = Txt(root, "ARCANE TOWERS", 140, new Color(0f, 0f, 0f, 0.55f));
+        shadow.fontStyle = FontStyles.Bold;
+        Place(shadow.rectTransform, new Vector2(0.5f, 1f), new Vector2(6f, -156f), new Vector2(1600f, 180f));
+        titleShadow = shadow;
+
+        title = Txt(root, "ARCANE TOWERS", 140, Color.white);
         title.fontStyle = FontStyles.Bold;
         title.enableVertexGradient = true;
         title.colorGradient = new VertexGradient(
-            new Color(1f, 0.92f, 0.55f), new Color(1f, 0.92f, 0.55f),
+            new Color(1f, 0.95f, 0.65f), new Color(1f, 0.95f, 0.65f),
             new Color(1f, 0.55f, 0.15f), new Color(1f, 0.55f, 0.15f));
-        title.outlineWidth = 0.18f;
+        title.outlineWidth = 0.16f;
         title.outlineColor = new Color32(40, 15, 60, 255);
-        Place(title.rectTransform, new Vector2(0.5f, 1f), new Vector2(0f, -200f), new Vector2(1600f, 200f));
+        Place(title.rectTransform, new Vector2(0.5f, 1f), new Vector2(0f, -150f), new Vector2(1600f, 180f));
 
-        TMP_Text subtitle = Txt(root, "Тактична битва магічних веж", 40, new Color(0.85f, 0.8f, 1f));
-        Place(subtitle.rectTransform, new Vector2(0.5f, 1f), new Vector2(0f, -360f), new Vector2(1200f, 60f));
+        TMP_Text subtitle = Txt(root, "ТАКТИЧНА БИТВА МАГІЧНИХ ВЕЖ", 30, new Color(0.85f, 0.8f, 1f, 0.9f));
+        subtitle.characterSpacing = 12f;
+        Place(subtitle.rectTransform, new Vector2(0.5f, 1f), new Vector2(0f, -318f), new Vector2(1200f, 50f));
 
-        // Кнопки.
-        float y = 70f;
-        MakeButton("ГРАТИ", new Color(0.22f, 0.62f, 0.3f), new Vector2(0f, y), new Vector2(460f, 100f), 52, OnPlay);
-        difficultyLabel = MakeButton("", new Color(0.2f, 0.35f, 0.65f), new Vector2(0f, y - 120f), new Vector2(460f, 80f), 34, OnDifficulty);
-        MakeButton("ДЕМО: AI проти AI", new Color(0.45f, 0.25f, 0.6f), new Vector2(0f, y - 220f), new Vector2(460f, 80f), 34, OnDemo);
-        MakeButton("ЯК ГРАТИ", new Color(0.3f, 0.3f, 0.38f), new Vector2(-160f, y - 320f), new Vector2(150f, 72f), 26, OnRules);
-        MakeButton("КОЛОДА", new Color(0.62f, 0.45f, 0.15f), new Vector2(0f, y - 320f), new Vector2(150f, 72f), 26, OnDeck);
-        MakeButton("ВИХІД", new Color(0.55f, 0.22f, 0.22f), new Vector2(160f, y - 320f), new Vector2(150f, 72f), 26, OnQuit);
+        // Панель з кнопками: тонка золота рамка (позаду) і темне тло.
+        panel = Img(root, UiArt.RoundedRect(), new Color(0.07f, 0.06f, 0.14f, 0.97f));
+        panel.type = Image.Type.Sliced;
+        Place(panel.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0f, -70f), new Vector2(560f, 440f));
+        RectTransform pr = panel.rectTransform;
+        Outline outline = panel.gameObject.AddComponent<Outline>();
+        outline.effectColor = new Color(1f, 0.8f, 0.4f, 0.85f);
+        outline.effectDistance = new Vector2(2.5f, -2.5f);
+
+        MakeButton("ГРАТИ", new Color(0.22f, 0.62f, 0.3f), new Vector2(0f, 150f), new Vector2(480f, 100f), 50, OnPlay, pr, new Vector2(0.5f, 0.5f));
+
+        TMP_Text diffTitle = Txt(pr, "СКЛАДНІСТЬ", 20, new Color(1f, 1f, 1f, 0.55f));
+        diffTitle.characterSpacing = 8f;
+        Place(diffTitle.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0f, 72f), new Vector2(400f, 30f));
+
+        for (int i = 0; i < 3; i++)
+        {
+            int level = i;
+            TMP_Text t = MakeButton(DifficultyNames[i], new Color(0.2f, 0.25f, 0.4f), new Vector2((i - 1) * 158f, 28f),
+                new Vector2(150f, 56f), 24, () => SetDifficulty(level), pr, new Vector2(0.5f, 0.5f));
+            difficultyButtons[i] = t.transform.parent.GetComponent<Image>();
+        }
+
+        MakeButton("ДЕМО: AI проти AI", new Color(0.45f, 0.25f, 0.6f), new Vector2(0f, -60f), new Vector2(480f, 72f), 30, OnDemo, pr, new Vector2(0.5f, 0.5f));
+        MakeButton("ЯК ГРАТИ", new Color(0.3f, 0.3f, 0.38f), new Vector2(-160f, -152f), new Vector2(150f, 64f), 24, OnRules, pr, new Vector2(0.5f, 0.5f));
+        MakeButton("КОЛОДА", new Color(0.62f, 0.45f, 0.15f), new Vector2(0f, -152f), new Vector2(150f, 64f), 24, OnDeck, pr, new Vector2(0.5f, 0.5f));
+        MakeButton("ВИХІД", new Color(0.55f, 0.22f, 0.22f), new Vector2(160f, -152f), new Vector2(150f, 64f), 24, OnQuit, pr, new Vector2(0.5f, 0.5f));
         UpdateDifficultyLabel();
 
-        TMP_Text footer = Txt(root, "Звуки: Kenney.nl, RandomMind (CC0)  •  Unity 6", 20, new Color(1f, 1f, 1f, 0.45f));
-        Place(footer.rectTransform, new Vector2(0.5f, 0f), new Vector2(0f, 30f), new Vector2(1000f, 30f));
+        BuildDeckStrip();
+
+        TMP_Text footer = Txt(root, "Звуки: Kenney.nl, RandomMind (CC0)  •  Unity 6", 18, new Color(1f, 1f, 1f, 0.4f));
+        Place(footer.rectTransform, new Vector2(0.5f, 0f), new Vector2(0f, 14f), new Vector2(1000f, 26f));
 
         BuildRules();
         BuildDeckPanel();
@@ -201,6 +237,7 @@ public class MainMenuController : MonoBehaviour
     private readonly List<string> deckSelection = new List<string>();
     private readonly Dictionary<string, Image> deckFrames = new Dictionary<string, Image>();
     private readonly Dictionary<string, Image> deckChecks = new Dictionary<string, Image>();
+    private readonly Dictionary<string, Image> deckTicks = new Dictionary<string, Image>();
 
     private void BuildDeckPanel()
     {
@@ -268,12 +305,19 @@ public class MainMenuController : MonoBehaviour
                 Anchor(bt.rectTransform, Vector2.zero, Vector2.one);
             }
 
-            Image check = Img(frame.rectTransform, UiArt.RoundedRect(), new Color(1f, 0.85f, 0.35f, 0f));
+            // Золоте сяйво вибраної карти — ПОЗАДУ карти (як рамка).
+            Image check = Img(box.rectTransform, UiArt.RoundedRect(), new Color(1f, 0.85f, 0.35f, 0f));
             check.type = Image.Type.Sliced;
-            Anchor(check.rectTransform, Vector2.zero, Vector2.one);
-            check.rectTransform.offsetMin = new Vector2(-6f, -6f);
-            check.rectTransform.offsetMax = new Vector2(6f, 6f);
-            check.transform.SetAsFirstSibling();
+            Place(check.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(x, y - 30f), new Vector2(cw + 14f, ch + 14f));
+            check.transform.SetSiblingIndex(frame.transform.GetSiblingIndex());
+
+            // Позначка "✓" у куті вибраної карти.
+            Image tick = Img(frame.rectTransform, UiArt.Circle(), new Color(0.3f, 0.85f, 0.4f));
+            Place(tick.rectTransform, new Vector2(1f, 0f), new Vector2(-22f, 12f), new Vector2(34f, 34f));
+            TMP_Text tickText = Txt(tick.rectTransform, "OK", 14, Color.white);
+            tickText.fontStyle = FontStyles.Bold;
+            Anchor(tickText.rectTransform, Vector2.zero, Vector2.one);
+            deckTicks[d.id] = tick;
 
             string id = d.id;
             Button b = frame.gameObject.AddComponent<Button>();
@@ -328,6 +372,8 @@ public class MainMenuController : MonoBehaviour
         {
             bool on = deckSelection.Contains(pair.Key);
             pair.Value.color = new Color(1f, 0.85f, 0.35f, on ? 1f : 0f);
+            pair.Value.transform.localScale = Vector3.one * (on ? 1.04f : 0.96f);
+            deckTicks[pair.Key].gameObject.SetActive(on);
             deckFrames[pair.Key].transform.localScale = Vector3.one * (on ? 1.04f : 0.96f);
             deckFrames[pair.Key].color = WithAlpha(deckFrames[pair.Key].color, on ? 1f : 0.55f);
         }
@@ -351,6 +397,7 @@ public class MainMenuController : MonoBehaviour
         GameAudio.Play(GameAudio.Sfx.UiClick);
         CardLibrary.SelectedDeck = new List<string>(deckSelection);
         deckPanel.SetActive(false);
+        RefreshDeckStrip();
     }
 
     // ===================================================
@@ -363,7 +410,23 @@ public class MainMenuController : MonoBehaviour
         {
             // GameResultManager при старті ставить timeScale = 1 — тримаємо паузу.
             Time.timeScale = 0f;
-            title.rectTransform.anchoredPosition = new Vector2(0f, -200f + Mathf.Sin(Time.unscaledTime * 1.5f) * 8f);
+
+            if (openTime <= 0f) openTime = Time.unscaledTime;
+            float intro = Mathf.Clamp01((Time.unscaledTime - openTime) / 0.9f);
+            float e = 1f - Mathf.Pow(1f - intro, 3f);
+
+            group.alpha = e;
+            float bob = Mathf.Sin(Time.unscaledTime * 1.5f) * 6f;
+            title.rectTransform.anchoredPosition = new Vector2(0f, -150f + bob + (1f - e) * 60f);
+            titleShadow.rectTransform.anchoredPosition = new Vector2(6f, -156f + bob + (1f - e) * 60f);
+            title.rectTransform.localScale = Vector3.one * Mathf.Lerp(1.25f, 1f, e);
+            titleShadow.rectTransform.localScale = title.rectTransform.localScale;
+
+            panel.rectTransform.anchoredPosition = new Vector2(0f, -70f - (1f - e) * 80f);
+            deckStrip.anchoredPosition = new Vector2(0f, 52f - (1f - e) * 60f);
+
+            emblem.rectTransform.localRotation = Quaternion.Euler(0f, 0f, Mathf.Sin(Time.unscaledTime * 1.2f) * 6f);
+            emblem.rectTransform.localScale = Vector3.one * (1f + Mathf.Sin(Time.unscaledTime * 2.4f) * 0.05f) * e;
         }
     }
 
@@ -427,13 +490,6 @@ public class MainMenuController : MonoBehaviour
         BeginClose(true);
     }
 
-    private void OnDifficulty()
-    {
-        GameAudio.Play(GameAudio.Sfx.UiClick);
-        Difficulty = (Difficulty + 1) % 3;
-        UpdateDifficultyLabel();
-        ApplyDifficulty();
-    }
 
     private void OnRules()
     {
@@ -453,7 +509,78 @@ public class MainMenuController : MonoBehaviour
 
     private void UpdateDifficultyLabel()
     {
-        difficultyLabel.text = "Складність: " + DifficultyNames[Difficulty];
+        for (int i = 0; i < 3; i++)
+        {
+            if (difficultyButtons[i] == null) continue;
+            bool on = i == Difficulty;
+            Color c = i == 0 ? new Color(0.25f, 0.6f, 0.35f) : (i == 1 ? new Color(0.25f, 0.45f, 0.8f) : new Color(0.75f, 0.28f, 0.25f));
+            difficultyButtons[i].color = on ? c : new Color(0.16f, 0.16f, 0.24f);
+            difficultyButtons[i].transform.localScale = Vector3.one * (on ? 1.05f : 1f);
+        }
+    }
+
+    private void SetDifficulty(int level)
+    {
+        GameAudio.Play(GameAudio.Sfx.UiClick);
+        Difficulty = level;
+        UpdateDifficultyLabel();
+        ApplyDifficulty();
+    }
+
+    // Прев'ю колоди внизу екрана (клік — відкрити вибір колоди).
+    private void BuildDeckStrip()
+    {
+        GameObject go = new GameObject("DeckStrip", typeof(RectTransform));
+        go.transform.SetParent(root, false);
+        deckStrip = (RectTransform)go.transform;
+        Place(deckStrip, new Vector2(0.5f, 0f), new Vector2(0f, 52f), new Vector2(620f, 150f));
+        RefreshDeckStrip();
+    }
+
+    private void RefreshDeckStrip()
+    {
+        if (deckStrip == null) return;
+        for (int i = deckStrip.childCount - 1; i >= 0; i--)
+            Destroy(deckStrip.GetChild(i).gameObject);
+
+        TMP_Text label = Txt(deckStrip, "ВАША КОЛОДА", 18, new Color(1f, 0.85f, 0.45f, 0.85f));
+        label.characterSpacing = 8f;
+        Place(label.rectTransform, new Vector2(0.5f, 1f), new Vector2(0f, 0f), new Vector2(400f, 26f));
+
+        List<string> ids = CardLibrary.SelectedDeck;
+        for (int i = 0; i < ids.Count; i++)
+        {
+            CardLibrary.Def d = CardLibrary.Get(ids[i]);
+            if (d == null) continue;
+
+            float x = (i - (ids.Count - 1) * 0.5f) * 96f;
+            Image frame = Img(deckStrip, UiArt.RoundedRect(), new Color(0.86f, 0.74f, 0.45f));
+            frame.type = Image.Type.Sliced;
+            frame.raycastTarget = true;
+            Place(frame.rectTransform, new Vector2(0.5f, 0f), new Vector2(x, 0f), new Vector2(84f, 108f));
+
+            Image inner = Img(frame.rectTransform, UiArt.RoundedRect(), d.kind == CardLibrary.Kind.Spell ? new Color(0.5f, 0.24f, 0.62f) : new Color(0.2f, 0.38f, 0.7f));
+            inner.type = Image.Type.Sliced;
+            Anchor(inner.rectTransform, Vector2.zero, Vector2.one);
+            inner.rectTransform.offsetMin = new Vector2(3f, 3f);
+            inner.rectTransform.offsetMax = new Vector2(-3f, -3f);
+
+            Image icon = Img(frame.rectTransform, UiArt.GetIcon(UiArt.IconForId(d.id)), Color.white);
+            Place(icon.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0f, 8f), new Vector2(62f, 62f));
+
+            Image gem = Img(frame.rectTransform, UiArt.Circle(), new Color(0.85f, 0.35f, 1f));
+            Place(gem.rectTransform, new Vector2(0f, 1f), new Vector2(14f, 2f), new Vector2(28f, 28f));
+            TMP_Text cost = Txt(gem.rectTransform, d.cost.ToString(), 18, Color.white);
+            Anchor(cost.rectTransform, Vector2.zero, Vector2.one);
+
+            TMP_Text t = Txt(frame.rectTransform, d.title, 13, Color.white);
+            t.enableAutoSizing = true; t.fontSizeMin = 9; t.fontSizeMax = 13;
+            Place(t.rectTransform, new Vector2(0.5f, 0f), new Vector2(0f, 4f), new Vector2(78f, 18f));
+
+            Button b = frame.gameObject.AddComponent<Button>();
+            b.transition = Selectable.Transition.None;
+            b.onClick.AddListener(OnDeck);
+        }
     }
 
     private void BeginClose(bool demo)

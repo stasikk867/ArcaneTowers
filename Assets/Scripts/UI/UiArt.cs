@@ -81,7 +81,7 @@ public static class UiArt
     // ІКОНКИ КАРТ
     // ===================================================
 
-    public enum Icon { Warrior, Archer, Golem, Drone, Fireball, Healing, Mage, Spirit, Frost, Unknown }
+    public enum Icon { Warrior, Archer, Golem, Drone, Fireball, Healing, Mage, Spirit, Frost, Crystal, Unknown }
 
     public static Icon IconForId(string id)
     {
@@ -217,6 +217,19 @@ public static class UiArt
                 c = Over(c, new Color(0.45f, 1f, 0.45f), cross);
                 c = Over(c, new Color(0.9f, 1f, 0.85f), cross + 0.08f);
                 return Outline(c, cross);
+            }
+            case Icon.Crystal:
+            {
+                // Магічний кристал-емблема з гранями та сяйвом.
+                float glow = Mathf.Clamp01(1f - p.magnitude / 0.95f);
+                Vector2 q = new Vector2(Mathf.Abs(p.x), p.y);
+                float gem = Mathf.Max(q.x * 1.6f + Mathf.Abs(p.y - 0.05f) - 0.85f, -1f);
+                float face = p.x < 0f ? 0f : 1f;
+                Color c = new Color(0.6f, 0.4f, 1f, glow * glow * 0.6f);
+                Color gemCol = Color.Lerp(new Color(0.45f, 0.3f, 0.95f), new Color(0.75f, 0.85f, 1f), face * 0.6f + (p.y + 0.8f) * 0.25f);
+                c = Over(c, gemCol, gem);
+                c = Over(c, new Color(1f, 1f, 1f, 0.85f), Mathf.Max(gem + 0.12f, Mathf.Abs(p.x + 0.12f) - 0.03f));
+                return Outline(c, gem);
             }
             case Icon.Mage:
             {

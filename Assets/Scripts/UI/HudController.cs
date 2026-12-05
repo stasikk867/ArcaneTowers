@@ -124,6 +124,7 @@ public class HudController : MonoBehaviour
 
         group = gameObject.AddComponent<CanvasGroup>();
         menuWasOpen = MainMenuController.IsOpen;
+        group.alpha = menuWasOpen ? 0f : 1f; // не "блимати" HUD під меню в першому кадрі
         if (!menuWasOpen)
             ShowBanner("БІЙ!", 1.4f);
 
