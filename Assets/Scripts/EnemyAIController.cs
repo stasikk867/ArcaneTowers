@@ -16,7 +16,8 @@ public class EnemyAIController : MonoBehaviour
     {
         Unit,
         Fireball,
-        Healing
+        Healing,
+        Frost
     }
 
     [System.Serializable]
@@ -103,6 +104,12 @@ public class EnemyAIController : MonoBehaviour
         nextReactionTime = Time.time + 2f; // невелика пауза на початку
     }
 
+    // Перебудова колоди (після зміни складності в меню).
+    public void RebuildDeck()
+    {
+        BuildDeck();
+    }
+
     private void BuildDeck()
     {
         deck.Clear();
@@ -128,7 +135,7 @@ public class EnemyAIController : MonoBehaviour
         // щоб колода AI, як і в гравця, складалася з 6 карт.
         if (spellController != null)
         {
-            if (!hasFireball)
+            if (!hasFireball && deck.Count < 6)
                 deck.Add(new EnemyCard
                 {
                     cardName = "Fireball",
@@ -136,7 +143,7 @@ public class EnemyAIController : MonoBehaviour
                     energyCost = spellController.fireballCost
                 });
 
-            if (!hasHealing)
+            if (!hasHealing && deck.Count < 6)
                 deck.Add(new EnemyCard
                 {
                     cardName = "Healing",
@@ -259,6 +266,7 @@ public class EnemyAIController : MonoBehaviour
         {
             case CardKind.Fireball: return EvaluateFireball(card);
             case CardKind.Healing: return EvaluateHealing(card);
+            case CardKind.Frost: return EvaluateFrost(card);
             default: return EvaluateUnit(card);
         }
     }
@@ -429,6 +437,42 @@ public class EnemyAIController : MonoBehaviour
         return best;
     }
 
+    // Крижана буря: заморозити групу ворогів, що атакують нашу будівлю.
+    private Plan EvaluateFrost(EnemyCard card)
+    {
+        Plan best = new Plan { card = null, score = 0f };
+        if (spellController == null) return best;
+
+        float radius = spellController.frostRadius;
+
+        foreach (UnitTeam center in playerUnits)
+        {
+            bool nearOurBuilding = false;
+            foreach (BuildingHealth b in aiBuildings)
+                if (Flat(center.transform.position, b.transform.position) <= threatRadius) { nearOurBuilding = true; break; }
+            if (!nearOurBuilding) continue;
+
+            int count = 0;
+            float hp = 0f;
+            foreach (UnitTeam u in playerUnits)
+            {
+                if (!InRadius(u.transform.position, center.transform.position, radius)) continue;
+                count++;
+                UnitHealth h = u.GetComponent<UnitHealth>();
+                if (h != null) hp += h.CurrentHealth;
+            }
+
+            if (count < 2 && hp < 900f) continue;
+
+            float score = count * 1.5f + hp / 500f;
+            if (score > best.score)
+                best = new Plan { card = card, position = center.transform.position, score = score,
+                    reason = "заморожую " + count + " ворогів біля башти" };
+        }
+
+        return best;
+    }
+
     private Plan EvaluateHealing(EnemyCard card)
     {
         Plan best = new Plan { card = null, score = 0f };
@@ -495,6 +539,9 @@ public class EnemyAIController : MonoBehaviour
 
             case CardKind.Healing:
                 return spellController.CastHealingForTeam(plan.position, isPlayerSide, enemyEnergy);
+
+            case CardKind.Frost:
+                return spellController.CastFrostForTeam(plan.position, isPlayerSide, enemyEnergy);
 
             default:
                 return SpawnUnit(plan.card, plan.spawnPoint);

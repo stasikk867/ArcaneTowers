@@ -20,11 +20,18 @@ public class SpellController : MonoBehaviour
     public int healingAmount = 200;
     public float healingRadius = 2.5f;
 
+    [Header("Frost (нове заклинання)")]
+    public int frostCost = 3;
+    public int frostDamage = 60;
+    public float frostRadius = 2.2f;
+    public float frostDuration = 2.5f;
+
     private enum SpellType
     {
         None,
         Fireball,
-        Healing
+        Healing,
+        Frost
     }
 
     private SpellType selectedSpell = SpellType.None;
@@ -81,10 +88,12 @@ public class SpellController : MonoBehaviour
         if (Physics.Raycast(ray, out RaycastHit hit, 200f))
         {
             bool fire = selectedSpell == SpellType.Fireball;
+            bool frost = selectedSpell == SpellType.Frost;
             indicator.Show(
                 hit.point,
-                fire ? fireballRadius : healingRadius,
-                fire ? new Color(1f, 0.45f, 0.15f, 0.9f) : new Color(0.45f, 1f, 0.45f, 0.9f),
+                frost ? frostRadius : (fire ? fireballRadius : healingRadius),
+                frost ? new Color(0.5f, 0.85f, 1f, 0.9f)
+                    : (fire ? new Color(1f, 0.45f, 0.15f, 0.9f) : new Color(0.45f, 1f, 0.45f, 0.9f)),
                 VfxLibrary.RuneCircle);
         }
         else
@@ -120,6 +129,26 @@ public class SpellController : MonoBehaviour
 
         onSuccessfulCast = successCallback;
         onCancelled = cancelCallback;
+    }
+
+    // Універсальний старт заклинання за назвою (для нових карт).
+    public void BeginCardSpellById(string id, Action successCallback, Action cancelCallback)
+    {
+        if (id == "frost")
+        {
+            if (energySystem == null || energySystem.currentEnergy < frostCost)
+            {
+                cancelCallback?.Invoke();
+                return;
+            }
+
+            selectedSpell = SpellType.Frost;
+            onSuccessfulCast = successCallback;
+            onCancelled = cancelCallback;
+            return;
+        }
+
+        BeginCardSpell(id == "fireball", successCallback, cancelCallback);
     }
 
     public void SelectFireball()
@@ -180,8 +209,9 @@ public class SpellController : MonoBehaviour
             position = building.transform.position;
 
         bool isFireball = selectedSpell == SpellType.Fireball;
+        bool isFrost = selectedSpell == SpellType.Frost;
 
-        int cost = isFireball ? fireballCost : healingCost;
+        int cost = isFrost ? frostCost : (isFireball ? fireballCost : healingCost);
 
         if (!energySystem.SpendEnergy(cost))
         {
@@ -189,7 +219,9 @@ public class SpellController : MonoBehaviour
             return;
         }
 
-        if (isFireball)
+        if (isFrost)
+            ApplyFrost(position, true);
+        else if (isFireball)
             ApplyFireball(position, true);
         else
             ApplyHealing(position, true);
@@ -207,6 +239,44 @@ public class SpellController : MonoBehaviour
     }
 
     // Публічні методи для AI
+
+    public bool CastFrostForTeam(Vector3 position, bool casterIsPlayer, EnergySystem casterEnergy)
+    {
+        if (casterEnergy == null || !casterEnergy.SpendEnergy(frostCost))
+            return false;
+
+        ApplyFrost(position, casterIsPlayer);
+        return true;
+    }
+
+    // Крижана буря: невелика шкода і заморожування ворожих військ
+    // та будівель у зоні (не рухаються й не атакують).
+    private void ApplyFrost(Vector3 position, bool casterIsPlayer)
+    {
+        SpellVfx.Frost(position, frostRadius);
+
+        foreach (UnitTeam unit in FindObjectsByType<UnitTeam>())
+        {
+            if (unit == null || unit.isPlayerUnit == casterIsPlayer) continue;
+            if (!IsInsideRadius(unit.transform.position, position, frostRadius)) continue;
+
+            UnitHealth health = unit.GetComponent<UnitHealth>();
+            if (health == null || health.IsDestroyed) continue;
+
+            health.TakeDamage(frostDamage);
+            UnitStatus.Freeze(unit.gameObject, frostDuration);
+        }
+
+        foreach (BuildingHealth building in FindObjectsByType<BuildingHealth>())
+        {
+            if (building == null || building.IsDestroyed) continue;
+            BuildingTeam team = building.GetComponent<BuildingTeam>();
+            if (team == null || team.isPlayerBuilding == casterIsPlayer) continue;
+            if (!IsInsideRadius(building.transform.position, position, frostRadius)) continue;
+
+            UnitStatus.Freeze(building.gameObject, frostDuration);
+        }
+    }
 
     public bool CastFireballForTeam(
         Vector3 position,

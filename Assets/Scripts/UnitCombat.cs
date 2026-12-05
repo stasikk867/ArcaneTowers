@@ -15,6 +15,13 @@ public class UnitCombat : MonoBehaviour
     public bool attacksBuildings = true;
     public bool attacksBuildingsOnly = false;
 
+    [Header("Special (нові юніти)")]
+    [Tooltip("Радіус шкоди по області для магічного снаряда (Маг). 0 — звичайна атака.")]
+    public float splashRadius = 0f;
+    [Tooltip("Юніт вибухає при першій атаці (Вогняний дух).")]
+    public bool explodeOnAttack = false;
+    public float explodeRadius = 1.3f;
+
     [Header("Projectile Settings")]
     public bool usesProjectile = false;
     public GameObject projectilePrefab;
@@ -43,6 +50,9 @@ public class UnitCombat : MonoBehaviour
     private void Update()
     {
         if (myTeam == null || Time.time < nextAttackTime)
+            return;
+
+        if (UnitStatus.IsFrozenObject(this))
             return;
 
         Transform target = FindTarget();
@@ -218,6 +228,22 @@ public class UnitCombat : MonoBehaviour
 
         OnAttack?.Invoke(target);
 
+        // Вогняний дух: вибух по області та загибель.
+        if (explodeOnAttack)
+        {
+            Explode();
+            return;
+        }
+
+        // Маг: магічна куля зі шкодою по області.
+        if (usesProjectile && projectilePrefab == null && splashRadius > 0f)
+        {
+            Transform from = projectileSpawnPoint != null ? projectileSpawnPoint : transform;
+            ArcaneOrb.Launch(from.position + Vector3.up * 0.5f, target, damage, splashRadius,
+                myTeam.isPlayerUnit, attacksGround, attacksAir, attacksBuildings);
+            return;
+        }
+
         if (usesProjectile && projectilePrefab != null)
         {
             Transform spawnPoint = projectileSpawnPoint != null
@@ -265,5 +291,16 @@ public class UnitCombat : MonoBehaviour
         second.y = 0f;
 
         return Vector3.Distance(first, second);
+    }
+
+    private void Explode()
+    {
+        Vector3 center = transform.position;
+        SplashDamage.Apply(center, explodeRadius, damage, myTeam.isPlayerUnit, attacksGround, attacksAir, attacksBuildings);
+        SpellVfx.Explosion(new Vector3(center.x, VfxLibrary.GroundY(center), center.z), explodeRadius * 0.8f);
+
+        UnitHealth health = GetComponent<UnitHealth>();
+        if (health != null)
+            health.TakeDamage(health.maxHealth * 10);
     }
 }

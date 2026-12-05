@@ -81,7 +81,24 @@ public static class UiArt
     // ІКОНКИ КАРТ
     // ===================================================
 
-    public enum Icon { Warrior, Archer, Golem, Drone, Fireball, Healing, Unknown }
+    public enum Icon { Warrior, Archer, Golem, Drone, Fireball, Healing, Mage, Spirit, Frost, Unknown }
+
+    public static Icon IconForId(string id)
+    {
+        switch (id)
+        {
+            case "warrior": return Icon.Warrior;
+            case "archer": return Icon.Archer;
+            case "golem": return Icon.Golem;
+            case "drone": return Icon.Drone;
+            case "fireball": return Icon.Fireball;
+            case "healing": return Icon.Healing;
+            case "mage": return Icon.Mage;
+            case "spirit": return Icon.Spirit;
+            case "frost": return Icon.Frost;
+            default: return Icon.Unknown;
+        }
+    }
 
     public static Sprite GetIcon(Icon icon)
     {
@@ -200,6 +217,58 @@ public static class UiArt
                 c = Over(c, new Color(0.45f, 1f, 0.45f), cross);
                 c = Over(c, new Color(0.9f, 1f, 0.85f), cross + 0.08f);
                 return Outline(c, cross);
+            }
+            case Icon.Mage:
+            {
+                // Чарівний капелюх із зіркою та посох.
+                float brim = RoundBox(p - new Vector2(0f, -0.45f), new Vector2(0.62f, 0.07f), 0.05f);
+                float cone = Tri(Rotate(p - new Vector2(0.05f, 0.05f), -8f), 0.4f, 0.95f);
+                float band = Box(p - new Vector2(0f, -0.3f), new Vector2(0.36f, 0.06f));
+                float star = Mathf.Min(Box(Rotate(p - new Vector2(0.02f, 0.05f), 45f), new Vector2(0.09f, 0.09f)),
+                                       Box(p - new Vector2(0.02f, 0.05f), new Vector2(0.09f, 0.09f)));
+                float hat = Mathf.Min(brim, cone);
+                Color c = Clear;
+                c = Over(c, new Color(0.3f, 0.3f, 0.9f), hat);
+                c = Over(c, new Color(1f, 0.8f, 0.3f), band);
+                c = Over(c, new Color(1f, 0.95f, 0.6f), star);
+                return Outline(c, hat);
+            }
+            case Icon.Spirit:
+            {
+                // Палаюча куля з очима.
+                float body = Vector2.Distance(p, new Vector2(0f, -0.2f)) - 0.42f;
+                float flame = Tri(p - new Vector2(0f, 0.3f), 0.34f, 0.7f) + Mathf.Sin(p.x * 20f) * 0.025f;
+                float shape = Mathf.Min(body, flame);
+                float core = Vector2.Distance(p, new Vector2(0f, -0.22f)) - 0.27f;
+                float eye1 = Vector2.Distance(p, new Vector2(-0.13f, -0.15f)) - 0.06f;
+                float eye2 = Vector2.Distance(p, new Vector2(0.13f, -0.15f)) - 0.06f;
+                Color c = Clear;
+                c = Over(c, new Color(1f, 0.35f, 0.05f), shape);
+                c = Over(c, new Color(1f, 0.75f, 0.25f), core);
+                c = Over(c, new Color(0.1f, 0.05f, 0.05f), Mathf.Min(eye1, eye2));
+                return Outline(c, shape);
+            }
+            case Icon.Frost:
+            {
+                // Сніжинка.
+                float d = 10f;
+                for (int k = 0; k < 3; k++)
+                {
+                    Vector2 r = Rotate(p, k * 60f);
+                    d = Mathf.Min(d, Box(r, new Vector2(0.06f, 0.78f)));
+                    for (int s = -1; s <= 1; s += 2)
+                    {
+                        Vector2 q = r - new Vector2(0f, 0.45f * s);
+                        d = Mathf.Min(d, Box(Rotate(q, 45f), new Vector2(0.04f, 0.2f)));
+                        d = Mathf.Min(d, Box(Rotate(q, -45f), new Vector2(0.04f, 0.2f)));
+                    }
+                }
+                float center = Vector2.Distance(p, Vector2.zero) - 0.14f;
+                d = Mathf.Min(d, center);
+                Color c = Clear;
+                c = Over(c, new Color(0.6f, 0.9f, 1f), d);
+                c = Over(c, new Color(0.95f, 1f, 1f), d + 0.03f);
+                return Outline(c, d);
             }
         }
 

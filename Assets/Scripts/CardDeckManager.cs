@@ -16,6 +16,13 @@ public class CardDeckManager : MonoBehaviour
         public Button button;
         public TMP_Text cardText;
         public UnityEvent action;
+
+        // Для нових карт, створених з коду (CardLibrary), замість UnityEvent.
+        [NonSerialized] public string id;
+        [NonSerialized] public IUnitCardSpawner runtimeSpawner;
+        [NonSerialized] public string runtimeSpell;
+
+        public bool IsRuntime => runtimeSpawner != null || !string.IsNullOrEmpty(runtimeSpell);
     }
 
     [Header("Deck Settings")]
@@ -30,6 +37,35 @@ public class CardDeckManager : MonoBehaviour
     // NonSerialized: інакше Unity створює "порожню" картку замість null.
     [NonSerialized] private Card pendingCard;
     public Card PendingCard => pendingCard;
+
+    // Початкові 6 карт зі сцени (для екрана вибору колоди).
+    [NonSerialized] public List<Card> OriginalCards;
+
+    private void Awake()
+    {
+        OriginalCards = new List<Card>(cards);
+    }
+
+    // Замінює колоду (вибір колоди в меню) і заново підключає кнопки.
+    public void ReplaceCards(List<Card> newCards)
+    {
+        if (newCards == null || newCards.Count != 6) return;
+
+        cards = newCards;
+        actionInProgress = false;
+        pendingCard = null;
+
+        foreach (Card card in cards)
+        {
+            if (card.button == null) continue;
+            SyncCardCost(card);
+            Card captured = card;
+            card.button.onClick.RemoveAllListeners();
+            card.button.onClick.AddListener(() => UseCard(captured));
+        }
+
+        RefreshDeck();
+    }
 
     private void Start()
     {
@@ -49,9 +85,9 @@ public class CardDeckManager : MonoBehaviour
         {
             if (card.button == null)
             {
-                Debug.LogError(
-                    "Missing button for card: " + card.cardName
-                );
+                // Нові карти не мають кнопки на сцені — ними керує HUD.
+                if (!card.IsRuntime)
+                    Debug.LogError("Missing button for card: " + card.cardName);
                 continue;
             }
 
@@ -69,6 +105,12 @@ public class CardDeckManager : MonoBehaviour
         RefreshDeck();
     }
 
+    // Використання карти з інтерфейсу (HUD, клавіші 1–4).
+    public void PlayCard(Card card)
+    {
+        UseCard(card);
+    }
+
     private void UseCard(Card selectedCard)
     {
         if (actionInProgress)
@@ -81,6 +123,32 @@ public class CardDeckManager : MonoBehaviour
 
         if (index < 0 || index >= availableCards)
             return;
+
+        // НОВІ КАРТИ (Маг, Вогняний дух, Крижана буря)
+        if (selectedCard.IsRuntime)
+        {
+            if (energySystem.currentEnergy < selectedCard.energyCost)
+                return;
+
+            actionInProgress = true;
+            pendingCard = selectedCard;
+
+            if (!string.IsNullOrEmpty(selectedCard.runtimeSpell))
+            {
+                SpellController spells = FindAnyObjectByType<SpellController>();
+                if (spells == null) { CancelCardAction(); return; }
+
+                spells.BeginCardSpellById(selectedCard.runtimeSpell,
+                    () => CompleteCardUse(selectedCard), CancelCardAction);
+                return;
+            }
+
+            bool ok = selectedCard.runtimeSpawner.BeginCardPlacement(
+                () => CompleteCardUse(selectedCard), CancelCardAction);
+
+            if (!ok) { actionInProgress = false; pendingCard = null; }
+            return;
+        }
 
         if (selectedCard.action == null ||
             selectedCard.action.GetPersistentEventCount() == 0)

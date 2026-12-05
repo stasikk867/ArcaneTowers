@@ -185,6 +185,56 @@ public static class SpellVfx
         GameAudio.Play(GameAudio.Sfx.Fireball, impact);
     }
 
+    // Крижана буря: блакитне коло, сніжний вихор, крижані уламки, холодне світло.
+    public static void Frost(Vector3 center, float radius)
+    {
+        float groundY = VfxLibrary.GroundY(center);
+        Vector3 ground = new Vector3(center.x, groundY, center.z);
+        Color ice = new Color(0.55f, 0.88f, 1f);
+
+        VfxLibrary.GroundDecal(ground, radius, VfxLibrary.RuneCircle, new Color(ice.r, ice.g, ice.b, 0.95f), 1.8f, 1f, true, -90f);
+        VfxLibrary.GroundDecal(ground, radius, VfxLibrary.Ring, new Color(0.85f, 0.97f, 1f, 1f), 0.5f, 1.3f, true);
+        VfxLibrary.FlashLight(ground + Vector3.up, ice, 6f, radius * 3f, 0.8f);
+
+        // Сніжний вихор.
+        VfxLibrary.Emit(ground + Vector3.up * 0.8f, new VfxLibrary.Burst
+        {
+            count = 60, rate = 40f, duration = 0.8f,
+            lifetime = new Vector2(0.8f, 1.4f),
+            speed = new Vector2(0.3f, 1.2f),
+            size = new Vector2(0.05f, 0.12f),
+            startColor = new Color(0.95f, 0.99f, 1f),
+            endColor = new Color(0.6f, 0.85f, 1f, 0f),
+            radius = radius * 0.9f,
+            shape = ParticleSystemShapeType.Circle,
+            gravity = 0.25f,
+            noise = 1.2f
+        });
+
+        // Крижаний туман.
+        VfxLibrary.Emit(ground + Vector3.up * 0.2f, new VfxLibrary.Burst
+        {
+            count = 16, lifetime = new Vector2(1.2f, 1.8f), speed = new Vector2(0.2f, 0.6f),
+            size = new Vector2(0.7f, 1.2f),
+            startColor = new Color(0.8f, 0.93f, 1f, 0.5f), endColor = new Color(0.8f, 0.93f, 1f, 0f),
+            additive = false, texture = VfxLibrary.Smoke, radius = radius * 0.6f,
+            shape = ParticleSystemShapeType.Circle, sizeEnd = 1.8f
+        });
+
+        // Крижані уламки, що вилітають з землі.
+        VfxLibrary.Emit(ground + Vector3.up * 0.1f, new VfxLibrary.Burst
+        {
+            count = 30, lifetime = new Vector2(0.4f, 0.8f), speed = new Vector2(2f, 4f),
+            size = new Vector2(0.05f, 0.1f),
+            startColor = new Color(0.8f, 0.95f, 1f), endColor = new Color(0.5f, 0.8f, 1f, 0f),
+            gravity = 1.2f, stretch = true, radius = radius * 0.5f,
+            shape = ParticleSystemShapeType.Hemisphere
+        });
+
+        CameraShake.Shake(0.12f, 0.3f);
+        GameAudio.Play(GameAudio.Sfx.Frost, ground);
+    }
+
     // Магічне коло лікування з частинками, що здіймаються вгору.
     public static void Healing(Vector3 center, float radius)
     {

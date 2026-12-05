@@ -51,6 +51,10 @@ public class UnitMovement : MonoBehaviour
         if (myTeam == null || laneRoute == null)
             return;
 
+        // Заморожений юніт стоїть на місці.
+        if (UnitStatus.IsFrozenObject(this))
+            return;
+
         laneRoute.UpdateBridgeProgress();
 
         if (!laneRoute.HasCrossedBridge)

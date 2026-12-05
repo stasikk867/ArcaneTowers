@@ -31,6 +31,9 @@ public class BuildingAttack : MonoBehaviour
         if (Time.time < nextAttackTime)
             return;
 
+        if (UnitStatus.IsFrozenObject(this))
+            return;
+
         UnitTeam[] units = FindObjectsByType<UnitTeam>();
 
         UnitHealth unitTarget = null;

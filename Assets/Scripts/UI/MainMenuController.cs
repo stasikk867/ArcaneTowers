@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using TMPro;
 using UnityEngine;
 using UnityEngine.EventSystems;
@@ -63,6 +64,10 @@ public class MainMenuController : MonoBehaviour
         {
             SkipNextMenu = false;
             IsOpen = false;
+
+            // Без меню колоди застосовуємо одразу (до Start систем).
+            CardLibrary.ApplyToDeck(FindAnyObjectByType<CardDeckManager>());
+            CardLibrary.ApplyToEnemy(FindAnyObjectByType<EnemyAIController>(), Difficulty);
             return;
         }
 
@@ -124,14 +129,16 @@ public class MainMenuController : MonoBehaviour
         MakeButton("ГРАТИ", new Color(0.22f, 0.62f, 0.3f), new Vector2(0f, y), new Vector2(460f, 100f), 52, OnPlay);
         difficultyLabel = MakeButton("", new Color(0.2f, 0.35f, 0.65f), new Vector2(0f, y - 120f), new Vector2(460f, 80f), 34, OnDifficulty);
         MakeButton("ДЕМО: AI проти AI", new Color(0.45f, 0.25f, 0.6f), new Vector2(0f, y - 220f), new Vector2(460f, 80f), 34, OnDemo);
-        MakeButton("ЯК ГРАТИ", new Color(0.3f, 0.3f, 0.38f), new Vector2(-120f, y - 320f), new Vector2(220f, 72f), 30, OnRules);
-        MakeButton("ВИХІД", new Color(0.55f, 0.22f, 0.22f), new Vector2(120f, y - 320f), new Vector2(220f, 72f), 30, OnQuit);
+        MakeButton("ЯК ГРАТИ", new Color(0.3f, 0.3f, 0.38f), new Vector2(-160f, y - 320f), new Vector2(150f, 72f), 26, OnRules);
+        MakeButton("КОЛОДА", new Color(0.62f, 0.45f, 0.15f), new Vector2(0f, y - 320f), new Vector2(150f, 72f), 26, OnDeck);
+        MakeButton("ВИХІД", new Color(0.55f, 0.22f, 0.22f), new Vector2(160f, y - 320f), new Vector2(150f, 72f), 26, OnQuit);
         UpdateDifficultyLabel();
 
         TMP_Text footer = Txt(root, "Звуки: Kenney.nl, RandomMind (CC0)  •  Unity 6", 20, new Color(1f, 1f, 1f, 0.45f));
         Place(footer.rectTransform, new Vector2(0.5f, 0f), new Vector2(0f, 30f), new Vector2(1000f, 30f));
 
         BuildRules();
+        BuildDeckPanel();
 
         if (FindAnyObjectByType<EventSystem>() == null)
         {
@@ -169,7 +176,9 @@ public class MainMenuController : MonoBehaviour
             "ПКМ або Esc — скасувати.\n\n" +
             "<b>Воїн</b> — ближній бій, лише наземні цілі.   <b>Лучник</b> — б'є і наземних, і дронів.\n" +
             "<b>Голем</b> — багато HP, атакує лише будівлі.   <b>Дрон</b> — літає, воїни й голем його не дістають.\n" +
-            "<b>Вогняна куля</b> — шкода по області.   <b>Лікування</b> — відновлює HP своїм військам.\n\n" +
+            "<b>Вогняна куля</b> — шкода по області.   <b>Лікування</b> — відновлює HP своїм військам.\n" +
+            "<color=#ffd060>Нове:</color> <b>Маг</b> — куля по області, <b>Вогняний дух</b> — вибухає, " +
+            "<b>Крижана буря</b> — заморожує. Зберіть колоду в меню «Колода».\n\n" +
             "<color=#9ab>F1 — думки AI   •   F9 — демо AI проти AI   •   F10 — швидкість ×3</color>",
             27, new Color(1f, 1f, 1f, 0.92f));
         body.alignment = TextAlignmentOptions.TopLeft;
@@ -180,6 +189,168 @@ public class MainMenuController : MonoBehaviour
             () => rulesPanel.SetActive(false), box.rectTransform, new Vector2(0.5f, 0.5f));
 
         rulesPanel.SetActive(false);
+    }
+
+    // ===================================================
+    // ВИБІР КОЛОДИ
+    // ===================================================
+
+    private GameObject deckPanel;
+    private TMP_Text deckStatus;
+    private Image deckDone;
+    private readonly List<string> deckSelection = new List<string>();
+    private readonly Dictionary<string, Image> deckFrames = new Dictionary<string, Image>();
+    private readonly Dictionary<string, Image> deckChecks = new Dictionary<string, Image>();
+
+    private void BuildDeckPanel()
+    {
+        deckPanel = new GameObject("DeckPanel", typeof(RectTransform));
+        deckPanel.transform.SetParent(root, false);
+        Anchor((RectTransform)deckPanel.transform, Vector2.zero, Vector2.one);
+
+        Image dim = Img(deckPanel.transform, null, new Color(0f, 0f, 0f, 0.75f));
+        dim.raycastTarget = true;
+        Anchor(dim.rectTransform, Vector2.zero, Vector2.one);
+
+        Image box = Img(deckPanel.transform, UiArt.RoundedRect(), new Color(0.08f, 0.07f, 0.14f, 0.97f));
+        box.type = Image.Type.Sliced;
+        Place(box.rectTransform, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(1180f, 860f));
+
+        TMP_Text head = Txt(box.rectTransform, "ВАША КОЛОДА", 54, new Color(1f, 0.85f, 0.4f));
+        head.fontStyle = FontStyles.Bold;
+        Place(head.rectTransform, new Vector2(0.5f, 1f), new Vector2(0f, -30f), new Vector2(1000f, 70f));
+
+        TMP_Text sub = Txt(box.rectTransform, "Оберіть 6 карт: щонайменше 4 війська та 1 заклинання", 26, new Color(1f, 1f, 1f, 0.7f));
+        Place(sub.rectTransform, new Vector2(0.5f, 1f), new Vector2(0f, -100f), new Vector2(1000f, 40f));
+
+        float cw = 200f, ch = 250f, gx = 22f, gy = 22f;
+        for (int i = 0; i < CardLibrary.All.Length; i++)
+        {
+            CardLibrary.Def d = CardLibrary.All[i];
+            int row = i < 5 ? 0 : 1;
+            int col = row == 0 ? i : i - 5;
+            int inRow = row == 0 ? 5 : 4;
+            float x = (col - (inRow - 1) * 0.5f) * (cw + gx);
+            float y = 150f - row * (ch + gy);
+
+            Color baseColor = d.kind == CardLibrary.Kind.Spell ? new Color(0.42f, 0.2f, 0.5f) : new Color(0.18f, 0.3f, 0.55f);
+            Image frame = Img(box.rectTransform, UiArt.RoundedRect(), baseColor);
+            frame.type = Image.Type.Sliced;
+            frame.raycastTarget = true;
+            Place(frame.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(x, y - 30f), new Vector2(cw, ch));
+
+            Image icon = Img(frame.rectTransform, UiArt.GetIcon(UiArt.IconForId(d.id)), Color.white);
+            Place(icon.rectTransform, new Vector2(0.5f, 1f), new Vector2(0f, -20f), new Vector2(100f, 100f));
+
+            TMP_Text t = Txt(frame.rectTransform, d.title, 24, Color.white);
+            t.fontStyle = FontStyles.Bold;
+            Place(t.rectTransform, new Vector2(0.5f, 1f), new Vector2(0f, -122f), new Vector2(cw - 10f, 32f));
+
+            TMP_Text desc = Txt(frame.rectTransform, d.description.Replace("НОВИЙ. ", "").Replace("НОВА. ", ""), 16, new Color(1f, 1f, 1f, 0.8f));
+            desc.textWrappingMode = TextWrappingModes.Normal;
+            Place(desc.rectTransform, new Vector2(0.5f, 1f), new Vector2(0f, -156f), new Vector2(cw - 22f, 80f));
+            desc.alignment = TextAlignmentOptions.Top;
+
+            Image gem = Img(frame.rectTransform, UiArt.Circle(), new Color(0.85f, 0.35f, 1f));
+            Place(gem.rectTransform, new Vector2(0f, 1f), new Vector2(24f, -8f), new Vector2(44f, 44f));
+            gem.rectTransform.pivot = new Vector2(0.5f, 1f);
+            TMP_Text cost = Txt(gem.rectTransform, d.cost.ToString(), 28, Color.white);
+            Anchor(cost.rectTransform, Vector2.zero, Vector2.one);
+
+            if (d.description.StartsWith("НОВ"))
+            {
+                Image badge = Img(frame.rectTransform, UiArt.RoundedRect(8), new Color(1f, 0.75f, 0.2f));
+                badge.type = Image.Type.Sliced;
+                Place(badge.rectTransform, new Vector2(1f, 1f), new Vector2(-48f, -10f), new Vector2(78f, 26f));
+                badge.rectTransform.pivot = new Vector2(0.5f, 1f);
+                TMP_Text bt = Txt(badge.rectTransform, "НОВЕ", 16, new Color(0.25f, 0.12f, 0f));
+                bt.fontStyle = FontStyles.Bold;
+                Anchor(bt.rectTransform, Vector2.zero, Vector2.one);
+            }
+
+            Image check = Img(frame.rectTransform, UiArt.RoundedRect(), new Color(1f, 0.85f, 0.35f, 0f));
+            check.type = Image.Type.Sliced;
+            Anchor(check.rectTransform, Vector2.zero, Vector2.one);
+            check.rectTransform.offsetMin = new Vector2(-6f, -6f);
+            check.rectTransform.offsetMax = new Vector2(6f, 6f);
+            check.transform.SetAsFirstSibling();
+
+            string id = d.id;
+            Button b = frame.gameObject.AddComponent<Button>();
+            b.transition = Selectable.Transition.None;
+            b.onClick.AddListener(() => ToggleDeckCard(id));
+
+            deckFrames[id] = frame;
+            deckChecks[id] = check;
+        }
+
+        deckStatus = Txt(box.rectTransform, "", 28, Color.white);
+        Place(deckStatus.rectTransform, new Vector2(0.5f, 0f), new Vector2(0f, 120f), new Vector2(1000f, 40f));
+
+        MakeButton("ЗА ЗАМОВЧУВАННЯМ", new Color(0.3f, 0.3f, 0.38f), new Vector2(-180f, 55f), new Vector2(320f, 70f), 26,
+            () => { deckSelection.Clear(); deckSelection.AddRange(CardLibrary.DefaultDeck); RefreshDeckPanel(); },
+            box.rectTransform, new Vector2(0.5f, 0f));
+        TMP_Text doneText = MakeButton("ГОТОВО", new Color(0.22f, 0.62f, 0.3f), new Vector2(180f, 55f), new Vector2(320f, 70f), 30,
+            OnDeckDone, box.rectTransform, new Vector2(0.5f, 0f));
+        deckDone = doneText.transform.parent.GetComponent<Image>();
+
+        deckPanel.SetActive(false);
+    }
+
+    private void OnDeck()
+    {
+        GameAudio.Play(GameAudio.Sfx.UiClick);
+        deckSelection.Clear();
+        deckSelection.AddRange(CardLibrary.SelectedDeck);
+        RefreshDeckPanel();
+        deckPanel.SetActive(true);
+    }
+
+    private void ToggleDeckCard(string id)
+    {
+        if (deckSelection.Contains(id))
+            deckSelection.Remove(id);
+        else if (deckSelection.Count < 6)
+            deckSelection.Add(id);
+        else
+        {
+            GameAudio.Play(GameAudio.Sfx.Denied);
+            return;
+        }
+
+        GameAudio.Play(GameAudio.Sfx.UiClick);
+        RefreshDeckPanel();
+    }
+
+    private void RefreshDeckPanel()
+    {
+        foreach (var pair in deckChecks)
+        {
+            bool on = deckSelection.Contains(pair.Key);
+            pair.Value.color = new Color(1f, 0.85f, 0.35f, on ? 1f : 0f);
+            deckFrames[pair.Key].transform.localScale = Vector3.one * (on ? 1.04f : 0.96f);
+            deckFrames[pair.Key].color = WithAlpha(deckFrames[pair.Key].color, on ? 1f : 0.55f);
+        }
+
+        bool valid = CardLibrary.IsValid(deckSelection, out string reason);
+        deckStatus.text = reason;
+        deckStatus.color = valid ? new Color(0.5f, 1f, 0.5f) : new Color(1f, 0.7f, 0.5f);
+        deckDone.color = valid ? new Color(0.22f, 0.62f, 0.3f) : new Color(0.3f, 0.35f, 0.3f);
+    }
+
+    private static Color WithAlpha(Color c, float a) => new Color(c.r, c.g, c.b, a);
+
+    private void OnDeckDone()
+    {
+        if (!CardLibrary.IsValid(deckSelection, out _))
+        {
+            GameAudio.Play(GameAudio.Sfx.Denied);
+            return;
+        }
+
+        GameAudio.Play(GameAudio.Sfx.UiClick);
+        CardLibrary.SelectedDeck = new List<string>(deckSelection);
+        deckPanel.SetActive(false);
     }
 
     // ===================================================
@@ -308,6 +479,15 @@ public class MainMenuController : MonoBehaviour
     {
         IsOpen = false;
         Time.timeScale = 1f;
+
+        // Колода гравця з екрана вибору та колода AI за складністю.
+        CardLibrary.ApplyToDeck(FindAnyObjectByType<CardDeckManager>());
+        EnemyAIController enemy = FindAnyObjectByType<EnemyAIController>();
+        if (enemy != null)
+        {
+            CardLibrary.ApplyToEnemy(enemy, Difficulty);
+            enemy.RebuildDeck();
+        }
 
         if (startDemo)
         {

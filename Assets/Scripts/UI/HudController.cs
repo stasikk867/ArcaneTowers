@@ -560,7 +560,7 @@ public class HudController : MonoBehaviour
 
         v.rect.gameObject.SetActive(true);
         UiArt.Icon icon = IconFor(card);
-        bool spell = icon == UiArt.Icon.Fireball || icon == UiArt.Icon.Healing;
+        bool spell = icon == UiArt.Icon.Fireball || icon == UiArt.Icon.Healing || icon == UiArt.Icon.Frost;
 
         v.icon.sprite = UiArt.GetIcon(icon);
         v.title.text = DisplayName(card);
@@ -750,7 +750,7 @@ public class HudController : MonoBehaviour
             return;
 
         CardDeckManager.Card card = deck.cards[slot];
-        if (card == null || card.button == null) return;
+        if (card == null) return;
 
         // Повторний клік по вибраній карті — скасування.
         if (deck.PendingCard == card)
@@ -771,7 +771,7 @@ public class HudController : MonoBehaviour
         }
 
         GameAudio.Play(GameAudio.Sfx.UiClick);
-        card.button.onClick.Invoke();
+        deck.PlayCard(card);
     }
 
     private EnemyAIController demoAi;
@@ -796,12 +796,36 @@ public class HudController : MonoBehaviour
         demoAi.enemyEnergy = energy;
         demoAi.matchTimer = timer;
         demoAi.spellController = spells;
-        demoAi.cards = ai.cards;
+        // Демо-AI грає новими картами: Маг, Вогняний дух, Крижана буря.
+        demoAi.cards = BuildDemoCards(ai.cards);
         demoAi.leftSpawnPoint = Mirror(ai.leftSpawnPoint, go.transform);
         demoAi.rightSpawnPoint = Mirror(ai.rightSpawnPoint, go.transform);
 
         go.SetActive(true);
         ShowBanner("ДЕМО: AI проти AI", 1.4f);
+    }
+
+    private static EnemyAIController.EnemyCard[] BuildDemoCards(EnemyAIController.EnemyCard[] source)
+    {
+        var list = new List<EnemyAIController.EnemyCard>();
+        GameObject mage = CardLibrary.GetUnitPrefab("mage");
+        GameObject spirit = CardLibrary.GetUnitPrefab("spirit");
+
+        foreach (EnemyAIController.EnemyCard c in source)
+        {
+            if (c == null) continue;
+            string n = (c.cardName ?? "").ToLowerInvariant();
+            if (n.Contains("warrior") && spirit != null)
+                list.Add(new EnemyAIController.EnemyCard { cardName = "FireSpirit", prefab = spirit, energyCost = 2 });
+            else if (n.Contains("drone") && mage != null)
+                list.Add(new EnemyAIController.EnemyCard { cardName = "Mage", prefab = mage, energyCost = 4 });
+            else
+                list.Add(c);
+        }
+
+        list.Add(new EnemyAIController.EnemyCard { cardName = "Frost", kind = EnemyAIController.CardKind.Frost, energyCost = 3 });
+        list.Add(new EnemyAIController.EnemyCard { cardName = "Fireball", kind = EnemyAIController.CardKind.Fireball, energyCost = 4 });
+        return list.ToArray();
     }
 
     // Дзеркальна точка появи на половині гравця.
@@ -822,28 +846,13 @@ public class HudController : MonoBehaviour
 
     private static UiArt.Icon IconFor(CardDeckManager.Card card)
     {
-        string n = (card.cardName ?? "").ToLowerInvariant();
-        if (n.Contains("warrior") || n.Contains("воїн")) return UiArt.Icon.Warrior;
-        if (n.Contains("archer") || n.Contains("лучн")) return UiArt.Icon.Archer;
-        if (n.Contains("golem") || n.Contains("голем")) return UiArt.Icon.Golem;
-        if (n.Contains("drone") || n.Contains("дрон")) return UiArt.Icon.Drone;
-        if (n.Contains("fire") || n.Contains("вогн")) return UiArt.Icon.Fireball;
-        if (n.Contains("heal") || n.Contains("лікув")) return UiArt.Icon.Healing;
-        return UiArt.Icon.Unknown;
+        return UiArt.IconForId(CardLibrary.IdFromName(card.cardName));
     }
 
     private static string DisplayName(CardDeckManager.Card card)
     {
-        switch (IconFor(card))
-        {
-            case UiArt.Icon.Warrior: return "Воїн";
-            case UiArt.Icon.Archer: return "Лучник";
-            case UiArt.Icon.Golem: return "Голем";
-            case UiArt.Icon.Drone: return "Дрон";
-            case UiArt.Icon.Fireball: return "Вогняна куля";
-            case UiArt.Icon.Healing: return "Лікування";
-            default: return card.cardName;
-        }
+        CardLibrary.Def d = CardLibrary.Get(CardLibrary.IdFromName(card.cardName));
+        return d != null ? d.title : card.cardName;
     }
 
     // ===================================================

@@ -149,8 +149,8 @@ public class ArenaStyler : MonoBehaviour
         }
     }
 
-    // Мости: розвертаємо вздовж дороги, розтягуємо через усю річку з запасом
-    // на берегах і ставимо трохи вище за бруківку, щоб їх було добре видно.
+    // Мости: замість простого дерев'яного мосту будуємо кам'яний арковий міст
+    // у стилі замків — бруківка на настилі, парапети, опори в воді, ліхтарі.
     private void FitBridges(Bounds river)
     {
         foreach (GameObject root in gameObject.scene.GetRootGameObjects())
@@ -158,80 +158,105 @@ public class ArenaStyler : MonoBehaviour
             if (!root.name.StartsWith("Bridge")) continue;
 
             Renderer[] rs = root.GetComponentsInChildren<Renderer>();
-            if (rs.Length == 0) continue;
+            float laneX = rs.Length > 0 ? BoundsOf(rs).center.x : root.transform.position.x;
 
-            Bounds b = BoundsOf(rs);
-
-            // Довга вісь моста має йти поперек річки (уздовж Z).
-            if (b.size.x > b.size.z * 1.15f)
-            {
-                root.transform.Rotate(0f, 90f, 0f, Space.World);
-                b = BoundsOf(rs);
-            }
-
-            float laneX = b.center.x;
-            float length = river.size.z + 1.1f;
-            float width = 1.7f;
-
-            // Обгортка для масштабування у світових осях.
-            GameObject pivot = new GameObject(root.name + "_Fit");
-            pivot.transform.position = b.center;
-            root.transform.SetParent(pivot.transform, true);
-
-            float kx = width / Mathf.Max(0.01f, b.size.x);
-            float kz = length / Mathf.Max(0.01f, b.size.z);
-            float ky = Mathf.Clamp((kx + kz) * 0.5f, 0.5f, 3f);
-            pivot.transform.localScale = new Vector3(kx, ky, kz);
-
-            Bounds fitted = BoundsOf(rs);
-            float waterY = river.max.y - 0.04f;
-            Vector3 p = pivot.transform.position;
-            p.x = laneX;
-            p.z = river.center.z;
-            p.y += (waterY + 0.03f) - fitted.min.y;
-            pivot.transform.position = p;
-
-            // Суцільний дерев'яний настил, щоб міст чітко читався над водою.
-            BuildBridgeDeck(new Vector3(laneX, waterY + 0.06f, river.center.z), width - 0.2f, length);
-
-            // Ліхтарі на обох кінцях моста.
-            fitted = BoundsOf(rs);
-            for (int end = -1; end <= 1; end += 2)
-                for (int side = -1; side <= 1; side += 2)
-                {
-                    Vector3 basePos = new Vector3(laneX + side * (width * 0.5f + 0.12f), field.max.y,
-                        river.center.z + end * (length * 0.5f + 0.05f));
-                    Post(transform, basePos, true);
-                }
+            root.SetActive(false);
+            BuildStoneBridge(laneX, river);
         }
     }
 
-    private void BuildBridgeDeck(Vector3 center, float width, float length)
+    private void BuildStoneBridge(float laneX, Bounds river)
     {
+        Transform parent = new GameObject("StoneBridge").transform;
+
+        float waterY = river.max.y - 0.04f;
+        float baseY = field.max.y + 0.05f;          // рівень доріжки
+        float length = river.size.z + 1.3f;
+        float width = 1.75f;
+        float archHeight = 0.12f;
+        int segments = 12;
+
+        // Настил — теплі дерев'яні дошки (контраст із сірою бруківкою доріг),
+        // парапети — світлий тесаний камінь, як у веж.
         Material wood = Resources.Load<Material>("Env/WoodPlanks");
-        Material m = wood != null ? new Material(wood) : NewLit();
-        if (m.HasProperty("_BaseColor")) m.SetColor("_BaseColor", new Color(0.85f, 0.68f, 0.48f));
-        if (m.HasProperty("_BaseMap")) m.SetTextureScale("_BaseMap", new Vector2(1f, length / 0.8f));
+        Material deckMat = wood != null ? new Material(wood) : NewLit();
+        if (deckMat.HasProperty("_BaseColor")) deckMat.SetColor("_BaseColor", new Color(0.95f, 0.72f, 0.48f));
+        if (deckMat.HasProperty("_BaseMap")) deckMat.SetTextureScale("_BaseMap", new Vector2(1f, 0.5f));
 
-        GameObject deck = GameObject.CreatePrimitive(PrimitiveType.Cube);
-        deck.name = "BridgeDeck";
-        Destroy(deck.GetComponent<Collider>());
-        deck.transform.position = center;
-        deck.transform.localScale = new Vector3(width, 0.08f, length);
-        deck.GetComponent<Renderer>().sharedMaterial = m;
+        Material wallMat = NewLit();
+        wallMat.SetColor("_BaseColor", new Color(0.82f, 0.82f, 0.88f));
+        wallMat.SetFloat("_Smoothness", 0.1f);
 
-        // Темні балки під настилом з обох боків.
-        for (int side = -1; side <= 1; side += 2)
+        Material capMat = NewLit();
+        capMat.SetColor("_BaseColor", new Color(0.62f, 0.64f, 0.74f));
+
+        Material darkMat = NewLit();
+        darkMat.SetColor("_BaseColor", new Color(0.45f, 0.45f, 0.52f));
+
+        float segLen = length / segments;
+
+        for (int i = 0; i < segments; i++)
         {
-            GameObject beam = GameObject.CreatePrimitive(PrimitiveType.Cube);
-            beam.name = "BridgeBeam";
-            Destroy(beam.GetComponent<Collider>());
-            beam.transform.position = center + new Vector3(side * width * 0.5f, -0.03f, 0f);
-            beam.transform.localScale = new Vector3(0.1f, 0.12f, length + 0.1f);
-            Material bm = NewLit();
-            bm.SetColor("_BaseColor", new Color(0.32f, 0.2f, 0.12f));
-            beam.GetComponent<Renderer>().sharedMaterial = bm;
+            float z0 = -length * 0.5f + i * segLen;
+            float z1 = z0 + segLen;
+            float y0 = ArchY(z0, length, archHeight);
+            float y1 = ArchY(z1, length, archHeight);
+            float zc = (z0 + z1) * 0.5f;
+            float yc = (y0 + y1) * 0.5f;
+            float angle = -Mathf.Atan2(y1 - y0, segLen) * Mathf.Rad2Deg;
+
+            Vector3 center = new Vector3(laneX, baseY + yc, river.center.z + zc);
+            Quaternion rot = Quaternion.Euler(angle, 0f, 0f);
+
+            // Настил із бруківки.
+            Block(parent, center + Vector3.down * 0.04f, rot, new Vector3(width - 0.22f, 0.1f, segLen * 1.04f), deckMat);
+
+            // Парапети з обох боків: світла кам'яна стінка з темнішим "карнизом".
+            for (int side = -1; side <= 1; side += 2)
+            {
+                float h = 0.3f;
+                Vector3 wallPos = center + new Vector3(side * (width * 0.5f - 0.1f), h * 0.5f - 0.04f, 0f);
+                Block(parent, wallPos, rot, new Vector3(0.2f, h, segLen * 1.02f), wallMat);
+                Block(parent, wallPos + new Vector3(0f, h * 0.5f + 0.025f, 0f), rot, new Vector3(0.26f, 0.05f, segLen * 1.04f), capMat);
+
+                // Бокова стінка арки: суцільна біля берегів, відкрита над водою.
+                float edge = Mathf.Abs(zc) / (length * 0.5f);
+                float depth = edge > 0.62f ? (baseY + yc - waterY) + 0.05f : 0.16f;
+                Vector3 facePos = new Vector3(laneX + side * (width * 0.5f - 0.04f), baseY + yc - 0.09f - depth * 0.5f, center.z);
+                Block(parent, facePos, Quaternion.identity, new Vector3(0.1f, depth, segLen * 1.02f), darkMat);
+            }
         }
+
+        // Опори в воді біля берегів.
+        for (int end = -1; end <= 1; end += 2)
+        {
+            float z = river.center.z + end * (river.size.z * 0.5f - 0.12f);
+            Block(parent, new Vector3(laneX, (waterY + baseY) * 0.5f - 0.08f, z), Quaternion.identity,
+                new Vector3(width - 0.1f, baseY - waterY + 0.25f, 0.22f), darkMat);
+        }
+
+        // Ліхтарі на кінцях мосту.
+        for (int end = -1; end <= 1; end += 2)
+            for (int side = -1; side <= 1; side += 2)
+                Post(parent, new Vector3(laneX + side * (width * 0.5f + 0.02f), field.max.y,
+                    river.center.z + end * (length * 0.5f + 0.1f)), true);
+    }
+
+    private static float ArchY(float z, float length, float height)
+    {
+        float t = z / (length * 0.5f);
+        return height * (1f - t * t);
+    }
+
+    private static void Block(Transform parent, Vector3 pos, Quaternion rot, Vector3 size, Material m)
+    {
+        GameObject go = GameObject.CreatePrimitive(PrimitiveType.Cube);
+        go.name = "BridgeStone";
+        Destroy(go.GetComponent<Collider>());
+        go.transform.SetParent(parent, false);
+        go.transform.SetPositionAndRotation(pos, rot);
+        go.transform.localScale = size;
+        go.GetComponent<Renderer>().sharedMaterial = m;
     }
 
     private static Bounds BoundsOf(Renderer[] rs)
