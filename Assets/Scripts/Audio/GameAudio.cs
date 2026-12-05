@@ -94,9 +94,14 @@ public class GameAudio : MonoBehaviour
         }
     }
 
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+    private static void ResetStatics()
+    {
+        instance = null;
+    }
+
     // Автоматичний запуск музики разом зі сценою.
-    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
-    private static void Bootstrap()
+    internal static void Bootstrap()
     {
         Instance.StartMusic();
     }

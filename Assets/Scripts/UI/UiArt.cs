@@ -7,11 +7,17 @@ public static class UiArt
 {
     private static readonly Dictionary<string, Sprite> cache = new Dictionary<string, Sprite>();
 
+    // У проєкті вимкнено Domain Reload (Enter Play Mode Options), тому статичні
+    // кеші переживають вихід з Play Mode, а створені текстури — ні.
+    // Очищаємо кеш на початку кожного запуску.
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+    private static void ResetStatics() => cache.Clear();
+
     // Заокруглений прямокутник для 9-slice (Image.Type.Sliced).
     public static Sprite RoundedRect(int radius = 24)
     {
         string key = "rr" + radius;
-        if (cache.TryGetValue(key, out Sprite s)) return s;
+        if (cache.TryGetValue(key, out Sprite s) && s != null) return s;
 
         int size = radius * 2 + 4;
         Texture2D tex = NewTex(size);
@@ -39,7 +45,7 @@ public static class UiArt
 
     public static Sprite Circle()
     {
-        if (cache.TryGetValue("circle", out Sprite s)) return s;
+        if (cache.TryGetValue("circle", out Sprite s) && s != null) return s;
         const int size = 64;
         Texture2D tex = NewTex(size);
         Color[] px = new Color[size * size];
@@ -59,7 +65,7 @@ public static class UiArt
     // Вертикальний градієнт (для фону карт і панелей).
     public static Sprite Gradient()
     {
-        if (cache.TryGetValue("grad", out Sprite s)) return s;
+        if (cache.TryGetValue("grad", out Sprite s) && s != null) return s;
         Texture2D tex = new Texture2D(4, 64, TextureFormat.RGBA32, false);
         tex.wrapMode = TextureWrapMode.Clamp;
         for (int y = 0; y < 64; y++)
@@ -80,7 +86,7 @@ public static class UiArt
     public static Sprite GetIcon(Icon icon)
     {
         string key = "icon" + icon;
-        if (cache.TryGetValue(key, out Sprite s)) return s;
+        if (cache.TryGetValue(key, out Sprite s) && s != null) return s;
 
         const int size = 128;
         Texture2D tex = NewTex(size);

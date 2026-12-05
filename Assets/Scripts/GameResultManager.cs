@@ -32,6 +32,9 @@ public class GameResultManager : MonoBehaviour
 
     public static event System.Action<string> OnMatchEnded;
 
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+    private static void ResetStatics() => OnMatchEnded = null;
+
     private void OnEnable()
     {
         BuildingHealth.OnBuildingDestroyed += HandleBuildingDestroyed;

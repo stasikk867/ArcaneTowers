@@ -36,7 +36,7 @@ public class UnitVisuals : MonoBehaviour
     private string currentState = "";
     private bool hasDroneParams;
     private float bobPhase;
-    private const float visualScale = 1.35f;
+    private const float visualScale = 1.0f;
 
     private void Start()
     {

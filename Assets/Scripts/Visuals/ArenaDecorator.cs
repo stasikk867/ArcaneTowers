@@ -13,8 +13,7 @@ public class ArenaDecorator : MonoBehaviour
     private System.Random rng;
     private Transform container;
 
-    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
-    private static void Bootstrap()
+    internal static void Bootstrap()
     {
         if (FindAnyObjectByType<UnitPlacementController>() == null)
             return;

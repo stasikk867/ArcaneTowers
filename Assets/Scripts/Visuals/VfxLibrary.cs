@@ -609,6 +609,15 @@ public static class VfxLibrary
 
     private static VfxRunner runner;
 
+    // Domain Reload вимкнено — скидаємо статичні посилання на кожному запуску.
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+    private static void ResetStatics()
+    {
+        additiveMat = null; alphaMat = null;
+        softCircle = null; ringTex = null; runeCircleTex = null; scorchTex = null; smokeTex = null;
+        runner = null;
+    }
+
     public static VfxRunner Runner
     {
         get

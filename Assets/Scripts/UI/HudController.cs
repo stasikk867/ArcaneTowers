@@ -90,8 +90,7 @@ public class HudController : MonoBehaviour
     // АВТОЗАПУСК
     // ===================================================
 
-    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
-    private static void Bootstrap()
+    internal static void Bootstrap()
     {
         if (FindAnyObjectByType<CardDeckManager>() == null)
             return; // не ігрова сцена
@@ -120,7 +119,10 @@ public class HudController : MonoBehaviour
         BuildBanner();
         BuildBuildingBars();
 
-        ShowBanner("БІЙ!", 1.4f);
+        group = gameObject.AddComponent<CanvasGroup>();
+        menuWasOpen = MainMenuController.IsOpen;
+        if (!menuWasOpen)
+            ShowBanner("БІЙ!", 1.4f);
 
 #if UNITY_EDITOR
         // Автотест у редакторі: якщо існує файл Temp/arcane_autotest,
@@ -145,7 +147,8 @@ public class HudController : MonoBehaviour
     {
         foreach (Canvas c in FindObjectsByType<Canvas>(FindObjectsInactive.Include))
         {
-            if (c.GetComponentInParent<HudController>() != null)
+            if (c.GetComponentInParent<HudController>() != null ||
+                c.GetComponentInParent<MainMenuController>() != null)
                 continue;
             c.enabled = false;
         }
@@ -336,7 +339,7 @@ public class HudController : MonoBehaviour
         resultDetails = Text(box.rectTransform, "", 30, new Color(1f, 1f, 1f, 0.85f), TextAlignmentOptions.Center);
         Place(resultDetails.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0f, -10f), new Vector2(660f, 120f));
 
-        Image btn = Panel(box.rectTransform, "Restart", new Vector2(0.5f, 0f), new Vector2(0f, 70f), new Vector2(320f, 86f),
+        Image btn = Panel(box.rectTransform, "Restart", new Vector2(0.5f, 0f), new Vector2(-130f, 70f), new Vector2(320f, 86f),
             new Color(0.25f, 0.65f, 0.3f));
         TMP_Text bt = Text(btn.rectTransform, "ГРАТИ ЗНОВУ", 36, Color.white, TextAlignmentOptions.Center);
         Stretch(bt.rectTransform, 0f);
@@ -351,6 +354,22 @@ public class HudController : MonoBehaviour
         b.onClick.AddListener(() =>
         {
             GameAudio.Play(GameAudio.Sfx.UiClick);
+            MainMenuController.SkipNextMenu = true; // одразу новий бій
+            if (restart != null) restart.RestartGame();
+        });
+
+        Image menuBtn = Panel(box.rectTransform, "Menu", new Vector2(0.5f, 0f), new Vector2(190f, 70f), new Vector2(220f, 86f),
+            new Color(0.3f, 0.3f, 0.42f));
+        TMP_Text mt = Text(menuBtn.rectTransform, "МЕНЮ", 34, Color.white, TextAlignmentOptions.Center);
+        Stretch(mt.rectTransform, 0f);
+        mt.fontStyle = FontStyles.Bold;
+        menuBtn.raycastTarget = true;
+        Button mb = menuBtn.gameObject.AddComponent<Button>();
+        mb.colors = cb;
+        mb.onClick.AddListener(() =>
+        {
+            GameAudio.Play(GameAudio.Sfx.UiClick);
+            MainMenuController.SkipNextMenu = false;
             if (restart != null) restart.RestartGame();
         });
 
@@ -375,7 +394,7 @@ public class HudController : MonoBehaviour
             bool player = t == null || t.isPlayerBuilding;
 
             Image bg = Panel(root, "HP_" + b.name, new Vector2(0f, 0f), Vector2.zero,
-                new Vector2(b.isMainCastle ? 170f : 130f, 26f), new Color(0.05f, 0.05f, 0.08f, 0.85f));
+                new Vector2(b.isMainCastle ? 120f : 92f, 20f), new Color(0.05f, 0.05f, 0.08f, 0.85f));
             bg.transform.SetAsFirstSibling();
 
             Image lag = NewImage(bg.rectTransform, "Lag", UiArt.RoundedRect(8), new Color(1f, 0.9f, 0.6f, 0.9f));
@@ -393,7 +412,7 @@ public class HudController : MonoBehaviour
                 r.offsetMax = new Vector2(-3f, -3f);
             }
 
-            TMP_Text label = Text(bg.rectTransform, "", 18, Color.white, TextAlignmentOptions.Center);
+            TMP_Text label = Text(bg.rectTransform, "", 15, Color.white, TextAlignmentOptions.Center);
             Stretch(label.rectTransform, 0f);
             label.outlineWidth = 0.25f;
             label.outlineColor = new Color32(0, 0, 0, 255);
@@ -406,8 +425,23 @@ public class HudController : MonoBehaviour
     // ОНОВЛЕННЯ
     // ===================================================
 
+    private CanvasGroup group;
+    private bool menuWasOpen;
+
     private void Update()
     {
+        // Поки відкрите головне меню — HUD прихований.
+        bool menuOpen = MainMenuController.IsOpen;
+        group.alpha = Mathf.MoveTowards(group.alpha, menuOpen ? 0f : 1f, Time.unscaledDeltaTime * 3f);
+        group.blocksRaycasts = !menuOpen;
+
+        if (menuWasOpen && !menuOpen)
+            ShowBanner("БІЙ!", 1.4f);
+        menuWasOpen = menuOpen;
+
+        if (menuOpen)
+            return;
+
         HandleHotkeys();
         UpdateTimer();
         UpdateCards();

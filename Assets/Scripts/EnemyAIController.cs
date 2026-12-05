@@ -52,6 +52,8 @@ public class EnemyAIController : MonoBehaviour
     public float decisionInterval = 3f;
     [Tooltip("Мінімальний score, за якого дія взагалі виконується.")]
     public float minimumScore = 1f;
+    [Tooltip("Ймовірність пропустити хід (робить AI слабшим на легкій складності).")]
+    [Range(0f, 1f)] public float mistakeChance = 0.05f;
 
     [Header("Spell Settings")]
     public int minimumFireballTargets = 2;
@@ -174,10 +176,34 @@ public class EnemyAIController : MonoBehaviour
         MakeDecision();
     }
 
+    // Складність: 0 — легка, 1 — нормальна, 2 — складна.
+    // Правила однакові, змінюється лише швидкість реакції й "уважність".
+    public void ApplyDifficulty(int level)
+    {
+        switch (level)
+        {
+            case 0:
+                reactionInterval = 2.2f; decisionInterval = 6f; minimumScore = 2.2f; mistakeChance = 0.35f;
+                break;
+            case 2:
+                reactionInterval = 0.6f; decisionInterval = 2f; minimumScore = 0.8f; mistakeChance = 0f;
+                break;
+            default:
+                reactionInterval = 1f; decisionInterval = 3f; minimumScore = 1f; mistakeChance = 0.08f;
+                break;
+        }
+    }
+
     private void MakeDecision()
     {
         if (enemyEnergy == null || leftSpawnPoint == null || rightSpawnPoint == null)
             return;
+
+        if (Random.value < mistakeChance)
+        {
+            LastDecision = "Роздумую...";
+            return;
+        }
 
         ScanField();
 

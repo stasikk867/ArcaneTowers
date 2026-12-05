@@ -25,6 +25,14 @@ public class LaneRoute : MonoBehaviour
 
         unitTeam = team;
 
+        // Беремо реальні позиції доріг і річки зі сцени.
+        if (ArenaLayout.Valid)
+        {
+            leftBridgeX = ArenaLayout.LeftLaneX;
+            rightBridgeX = ArenaLayout.RightLaneX;
+            bridgeZ = ArenaLayout.RiverZ;
+        }
+
         // Визначаємо дорогу за найближчим мостом.
         LaneX = Mathf.Abs(transform.position.x - leftBridgeX) <=
                 Mathf.Abs(transform.position.x - rightBridgeX)

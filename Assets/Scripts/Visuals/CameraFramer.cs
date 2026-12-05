@@ -14,9 +14,18 @@ public class CameraFramer : MonoBehaviour
     private Camera cam;
     private Bounds arena;
     private int lastWidth, lastHeight;
+    private Quaternion baseRotation;
 
-    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
-    private static void Bootstrap()
+    // Підібрана позиція камери (використовує головне меню для повернення).
+    public static bool HasPose { get; private set; }
+    public static Vector3 PosePosition { get; private set; }
+    public static Quaternion PoseRotation { get; private set; }
+    public static Vector3 ArenaCenter { get; private set; }
+
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+    private static void ResetStatics() => HasPose = false;
+
+    internal static void Bootstrap()
     {
         if (FindAnyObjectByType<UnitPlacementController>() == null || Camera.main == null)
             return;
@@ -37,19 +46,33 @@ public class CameraFramer : MonoBehaviour
         }
 
         arena = placement.battlefieldCollider.bounds;
+        baseRotation = transform.rotation;
+        ArenaCenter = arena.center;
         Frame();
     }
 
     private void LateUpdate()
     {
         if (Screen.width != lastWidth || Screen.height != lastHeight)
+        {
+            Vector3 p = transform.position;
+            Quaternion r = transform.rotation;
             Frame();
+
+            // У меню камерою керує MainMenuController — лише оновлюємо позу.
+            if (MainMenuController.IsOpen)
+            {
+                transform.position = p;
+                transform.rotation = r;
+            }
+        }
     }
 
     private void Frame()
     {
         lastWidth = Screen.width;
         lastHeight = Screen.height;
+        transform.rotation = baseRotation;
 
         Vector3 min = arena.min;
         Vector3 max = arena.max + Vector3.up * extraHeight;
@@ -96,6 +119,10 @@ public class CameraFramer : MonoBehaviour
             pos -= forward * 0.2f;
 
         transform.position = pos;
+
+        HasPose = true;
+        PosePosition = pos;
+        PoseRotation = baseRotation;
     }
 
     private void Measure(Vector3 position, Vector3[] corners, out Vector2 yRange, out bool xOk)

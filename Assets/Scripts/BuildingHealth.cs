@@ -21,6 +21,9 @@ public class BuildingHealth : MonoBehaviour
 
     public static event Action<BuildingHealth> OnBuildingDestroyed;
 
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+    private static void ResetStatics() => OnBuildingDestroyed = null;
+
     // Подія для ефектів влучання (тремтіння, пил, числа шкоди).
     public event Action<int> OnDamaged;
 

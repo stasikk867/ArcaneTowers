@@ -10,8 +10,15 @@ public static class MaterialFixer
     private static readonly Dictionary<Material, Material> cache = new Dictionary<Material, Material>();
     private static Shader foliage;
 
-    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
-    private static void FixScene()
+    // Domain Reload вимкнено — скидаємо кеш на початку кожного запуску.
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+    private static void ResetStatics()
+    {
+        cache.Clear();
+        foliage = null;
+    }
+
+    internal static void FixScene()
     {
         foreach (Renderer r in Object.FindObjectsByType<Renderer>())
             Fix(r);
@@ -59,7 +66,7 @@ public static class MaterialFixer
 
     private static Material Convert(Material src)
     {
-        if (cache.TryGetValue(src, out Material done)) return done;
+        if (cache.TryGetValue(src, out Material done) && done != null) return done;
 
         if (foliage == null)
             foliage = Resources.Load<Shader>("Shaders/SimpleFoliage");

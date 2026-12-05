@@ -23,6 +23,9 @@ public class UnitHealth : MonoBehaviour
 
     public static event Action<UnitHealth> OnAnyUnitDied;
 
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+    private static void ResetStatics() => OnAnyUnitDied = null;
+
     private void Awake()
     {
         currentHealth = maxHealth;
