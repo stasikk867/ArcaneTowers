@@ -61,7 +61,13 @@ public static class MaterialFixer
         bool urp = n.StartsWith("Universal Render Pipeline") || n.StartsWith("Sprites") ||
                    n.StartsWith("UI") || n.StartsWith("TextMeshPro") || n.StartsWith("Skybox") ||
                    n.StartsWith("ArcaneTowers");
-        return !urp && (m.HasProperty("_Albedo") || m.HasProperty("_Primary_Color"));
+        if (!urp && (m.HasProperty("_Albedo") || m.HasProperty("_Primary_Color")))
+            return true;
+
+        // Листя й стовбури Holotna на URP/Lit виглядають майже чорними —
+        // теж переводимо на наш стилізований шейдер.
+        string mn = m.name;
+        return !n.StartsWith("ArcaneTowers") && (mn.StartsWith("Leaf01") || mn.StartsWith("Trunk01"));
     }
 
     private static Material Convert(Material src)
@@ -80,7 +86,19 @@ public static class MaterialFixer
         Color color = new Color(0.4f, 0.6f, 0.3f);
         if (src.HasProperty("_Primary_Color")) color = src.GetColor("_Primary_Color");
         else if (src.HasProperty("_Color")) color = src.GetColor("_Color");
+
+        // Приємніша стилізована палітра для рослин.
+        string sn = src.name;
+        if (sn.StartsWith("Leaf01A")) color = new Color(0.22f, 0.5f, 0.24f);
+        else if (sn.StartsWith("Leaf01B")) color = new Color(0.3f, 0.58f, 0.22f);
+        else if (sn.StartsWith("Bush")) color = new Color(0.28f, 0.55f, 0.2f);
+        else if (sn.StartsWith("Trunk")) color = new Color(0.42f, 0.3f, 0.18f);
+        else if (sn.StartsWith("Grass")) color = new Color(0.36f, 0.62f, 0.22f);
         m.SetColor("_Color", color);
+
+        // Вітер для листя, кущів і трави.
+        bool windy = sn.StartsWith("Leaf") || sn.StartsWith("Bush") || sn.StartsWith("Grass") || sn.StartsWith("Flower");
+        m.SetFloat("_Wind", windy ? 1f : 0f);
 
         Texture tex = null;
         foreach (string p in new[] { "_Albedo", "_BaseMap", "_MainTex" })
@@ -88,7 +106,12 @@ public static class MaterialFixer
 
         // Листя, трава й квіти — вирізаємо по альфі текстури.
         string name = src.name;
-        bool cutout = name.Contains("Leaf") || name.Contains("Grass") || name.Contains("Flower") || name.Contains("Bush");
+        // Вирізання по альфі — лише там, де воно було в оригінальному матеріалі.
+        bool cutout = src.IsKeywordEnabled("_BUILTIN_ALPHATEST_ON") || src.IsKeywordEnabled("_BUILTIN_AlphaClip") ||
+                      src.IsKeywordEnabled("_ALPHATEST_ON") ||
+                      ((name.Contains("Leaf") && !name.StartsWith("Leaf01A")) ||
+                       name.Contains("Grass") || name.Contains("Flower") || name.Contains("Bush"));
+        if (name.StartsWith("Leaf01A")) cutout = false; // ялинки — суцільні конуси
         if (tex != null && cutout)
         {
             m.SetTexture("_MainTex", tex);

@@ -28,11 +28,17 @@ public class ArenaStyler : MonoBehaviour
 
         stoneMaterial = CreateStoneMaterial();
 
+        GameObject river = GameObject.Find("River");
+        Renderer riverRenderer = river != null ? river.GetComponent<Renderer>() : null;
+        Bounds riverBounds = riverRenderer != null ? riverRenderer.bounds : new Bounds(new Vector3(0f, 0.1f, 0f), new Vector3(field.size.x, 0.3f, 1.3f));
+
+        HideArenaClutter();
         StyleField(placement.battlefieldCollider.gameObject);
-        StyleRoad(GameObject.Find("LeftRoad"));
-        StyleRoad(GameObject.Find("RightRoad"));
+        StyleRoad(GameObject.Find("LeftRoad"), riverBounds);
+        StyleRoad(GameObject.Find("RightRoad"), riverBounds);
         BuildBorder();
-        BuildRiver(GameObject.Find("River"));
+        BuildRiver(river);
+        FitBridges(riverBounds);
     }
 
     // ===================================================
@@ -98,18 +104,158 @@ public class ArenaStyler : MonoBehaviour
         return m;
     }
 
-    private void StyleRoad(GameObject road)
+    // Дорога розрізається біля річки: бруківка доходить до берега,
+    // а через воду веде міст (раніше стежка проходила крізь міст).
+    private void StyleRoad(GameObject road, Bounds river)
     {
         if (road == null) return;
         Renderer r = road.GetComponent<Renderer>();
         if (r == null) return;
 
+        Bounds b = r.bounds;
+        r.enabled = false;
+
+        float gap = 0.12f;
+        MakeRoadSegment(b, b.min.z, river.min.z - gap);
+        MakeRoadSegment(b, river.max.z + gap, b.max.z);
+    }
+
+    private void MakeRoadSegment(Bounds road, float zMin, float zMax)
+    {
+        if (zMax - zMin < 0.1f) return;
+
+        GameObject seg = GameObject.CreatePrimitive(PrimitiveType.Cube);
+        seg.name = "RoadSegment";
+        Destroy(seg.GetComponent<Collider>());
+        seg.transform.position = new Vector3(road.center.x, road.center.y, (zMin + zMax) * 0.5f);
+        seg.transform.localScale = new Vector3(road.size.x, road.size.y, zMax - zMin);
+
         Material m = new Material(stoneMaterial);
-        Vector3 size = r.bounds.size;
-        Vector2 tiling = new Vector2(Mathf.Max(1f, size.x / 1.2f), Mathf.Max(1f, size.z / 1.2f));
+        Vector2 tiling = new Vector2(Mathf.Max(1f, road.size.x / 1.2f), Mathf.Max(1f, (zMax - zMin) / 1.2f));
         if (m.HasProperty("_BaseMap")) m.SetTextureScale("_BaseMap", tiling);
-        if (m.HasProperty("_MainTex")) m.SetTextureScale("_MainTex", tiling);
-        r.sharedMaterial = m;
+        seg.GetComponent<Renderer>().sharedMaterial = m;
+
+        // Бортики з обох боків доріжки.
+        for (int side = -1; side <= 1; side += 2)
+        {
+            GameObject edge = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            edge.name = "RoadEdge";
+            Destroy(edge.GetComponent<Collider>());
+            edge.transform.position = new Vector3(road.center.x + side * (road.size.x * 0.5f + 0.04f), road.max.y + 0.02f, (zMin + zMax) * 0.5f);
+            edge.transform.localScale = new Vector3(0.1f, 0.1f, zMax - zMin);
+            Material em = NewLit();
+            em.SetColor("_BaseColor", new Color(0.42f, 0.4f, 0.38f));
+            edge.GetComponent<Renderer>().sharedMaterial = em;
+        }
+    }
+
+    // Мости: розвертаємо вздовж дороги, розтягуємо через усю річку з запасом
+    // на берегах і ставимо трохи вище за бруківку, щоб їх було добре видно.
+    private void FitBridges(Bounds river)
+    {
+        foreach (GameObject root in gameObject.scene.GetRootGameObjects())
+        {
+            if (!root.name.StartsWith("Bridge")) continue;
+
+            Renderer[] rs = root.GetComponentsInChildren<Renderer>();
+            if (rs.Length == 0) continue;
+
+            Bounds b = BoundsOf(rs);
+
+            // Довга вісь моста має йти поперек річки (уздовж Z).
+            if (b.size.x > b.size.z * 1.15f)
+            {
+                root.transform.Rotate(0f, 90f, 0f, Space.World);
+                b = BoundsOf(rs);
+            }
+
+            float laneX = b.center.x;
+            float length = river.size.z + 1.1f;
+            float width = 1.7f;
+
+            // Обгортка для масштабування у світових осях.
+            GameObject pivot = new GameObject(root.name + "_Fit");
+            pivot.transform.position = b.center;
+            root.transform.SetParent(pivot.transform, true);
+
+            float kx = width / Mathf.Max(0.01f, b.size.x);
+            float kz = length / Mathf.Max(0.01f, b.size.z);
+            float ky = Mathf.Clamp((kx + kz) * 0.5f, 0.5f, 3f);
+            pivot.transform.localScale = new Vector3(kx, ky, kz);
+
+            Bounds fitted = BoundsOf(rs);
+            float waterY = river.max.y - 0.04f;
+            Vector3 p = pivot.transform.position;
+            p.x = laneX;
+            p.z = river.center.z;
+            p.y += (waterY + 0.03f) - fitted.min.y;
+            pivot.transform.position = p;
+
+            // Суцільний дерев'яний настил, щоб міст чітко читався над водою.
+            BuildBridgeDeck(new Vector3(laneX, waterY + 0.06f, river.center.z), width - 0.2f, length);
+
+            // Ліхтарі на обох кінцях моста.
+            fitted = BoundsOf(rs);
+            for (int end = -1; end <= 1; end += 2)
+                for (int side = -1; side <= 1; side += 2)
+                {
+                    Vector3 basePos = new Vector3(laneX + side * (width * 0.5f + 0.12f), field.max.y,
+                        river.center.z + end * (length * 0.5f + 0.05f));
+                    Post(transform, basePos, true);
+                }
+        }
+    }
+
+    private void BuildBridgeDeck(Vector3 center, float width, float length)
+    {
+        Material wood = Resources.Load<Material>("Env/WoodPlanks");
+        Material m = wood != null ? new Material(wood) : NewLit();
+        if (m.HasProperty("_BaseColor")) m.SetColor("_BaseColor", new Color(0.85f, 0.68f, 0.48f));
+        if (m.HasProperty("_BaseMap")) m.SetTextureScale("_BaseMap", new Vector2(1f, length / 0.8f));
+
+        GameObject deck = GameObject.CreatePrimitive(PrimitiveType.Cube);
+        deck.name = "BridgeDeck";
+        Destroy(deck.GetComponent<Collider>());
+        deck.transform.position = center;
+        deck.transform.localScale = new Vector3(width, 0.08f, length);
+        deck.GetComponent<Renderer>().sharedMaterial = m;
+
+        // Темні балки під настилом з обох боків.
+        for (int side = -1; side <= 1; side += 2)
+        {
+            GameObject beam = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            beam.name = "BridgeBeam";
+            Destroy(beam.GetComponent<Collider>());
+            beam.transform.position = center + new Vector3(side * width * 0.5f, -0.03f, 0f);
+            beam.transform.localScale = new Vector3(0.1f, 0.12f, length + 0.1f);
+            Material bm = NewLit();
+            bm.SetColor("_BaseColor", new Color(0.32f, 0.2f, 0.12f));
+            beam.GetComponent<Renderer>().sharedMaterial = bm;
+        }
+    }
+
+    private static Bounds BoundsOf(Renderer[] rs)
+    {
+        Bounds b = rs[0].bounds;
+        foreach (Renderer r in rs) b.Encapsulate(r.bounds);
+        return b;
+    }
+
+    // Дерева, кущі й каміння всередині поля закривали юнітів —
+    // ховаємо їх (декорації навколо арени розставляє ArenaDecorator).
+    private void HideArenaClutter()
+    {
+        foreach (GameObject root in gameObject.scene.GetRootGameObjects())
+        {
+            string n = root.name;
+            if (!(n.StartsWith("Tree") || n.StartsWith("Bush") || n.StartsWith("Pebbles") || n.StartsWith("Rock")))
+                continue;
+
+            Vector3 p = root.transform.position;
+            if (p.x > field.min.x - 0.3f && p.x < field.max.x + 0.3f &&
+                p.z > field.min.z - 0.3f && p.z < field.max.z + 0.3f)
+                root.SetActive(false);
+        }
     }
 
     private void BuildBorder()
@@ -127,11 +273,11 @@ public class ArenaStyler : MonoBehaviour
         Curb(parent, new Vector3(field.max.x + w * 0.5f, top + h * 0.5f - 0.05f, c.z), new Vector3(w, h, field.size.z));
 
         // Стовпчики з факелами: кути та біля річки.
-        float[] zs = { field.min.z, field.max.z, -0.9f, 0.9f };
+        float[] zs = { field.min.z, field.max.z };
         foreach (float z in zs)
         {
-            Post(parent, new Vector3(field.min.x - w * 0.5f, top, z), z == zs[2] || z == zs[3]);
-            Post(parent, new Vector3(field.max.x + w * 0.5f, top, z), z == zs[2] || z == zs[3]);
+            Post(parent, new Vector3(field.min.x - w * 0.5f, top, z), false);
+            Post(parent, new Vector3(field.max.x + w * 0.5f, top, z), false);
         }
     }
 

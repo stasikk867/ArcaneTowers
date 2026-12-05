@@ -10,6 +10,7 @@ Shader "ArcaneTowers/SimpleFoliage"
         _MainTex ("Alpha Mask", 2D) = "white" {}
         _Cutoff ("Alpha Cutoff", Range(0, 1)) = 0.5
         _UseAlpha ("Use Alpha", Float) = 0
+        _Wind ("Wind Strength", Float) = 0
     }
 
     SubShader
@@ -29,6 +30,7 @@ Shader "ArcaneTowers/SimpleFoliage"
             fixed4 _Color;
             float _Cutoff;
             float _UseAlpha;
+            float _Wind;
 
             float4 _ATLightDir;     // задається з ArenaDecorator
             float4 _ATAmbient;
@@ -49,15 +51,29 @@ Shader "ArcaneTowers/SimpleFoliage"
                 float2 uv : TEXCOORD0;
                 float3 normal : TEXCOORD1;
                 float3 worldPos : TEXCOORD2;
+                float height : TEXCOORD3;   // висота над основою об'єкта (для градієнта)
+                float tint : TEXCOORD4;     // випадковий відтінок для кожного об'єкта
             };
 
             v2f vert (appdata v)
             {
                 v2f o;
-                o.pos = UnityObjectToClipPos(v.vertex);
+                float3 origin = float3(unity_ObjectToWorld._m03, unity_ObjectToWorld._m13, unity_ObjectToWorld._m23);
+                float3 wp = mul(unity_ObjectToWorld, v.vertex).xyz;
+                float h = max(0, wp.y - origin.y);
+
+                // Легкий вітер: верхівки хитаються сильніше.
+                float t = _Time.y;
+                float sway = sin(t * 1.6 + origin.x * 0.7 + origin.z * 0.5) + sin(t * 2.7 + wp.x * 1.3) * 0.3;
+                wp.x += sway * _Wind * h * h * 0.02;
+                wp.z += cos(t * 1.3 + origin.z) * _Wind * h * h * 0.012;
+
+                o.pos = mul(UNITY_MATRIX_VP, float4(wp, 1));
                 o.uv = TRANSFORM_TEX(v.uv, _MainTex);
                 o.normal = UnityObjectToWorldNormal(v.normal);
-                o.worldPos = mul(unity_ObjectToWorld, v.vertex).xyz;
+                o.worldPos = wp;
+                o.height = h;
+                o.tint = frac(sin(dot(origin.xz, float2(12.9898, 78.233))) * 43758.5453);
                 return o;
             }
 
@@ -69,9 +85,21 @@ Shader "ArcaneTowers/SimpleFoliage"
 
                 float3 n = normalize(i.normal) * (facing > 0 ? 1 : -1);
                 float3 l = normalize(_ATLightDir.xyz + float3(0, 0.0001, 0));
-                float ndl = saturate(dot(n, l)) * 0.75 + 0.35;
-                float3 ambient = _ATAmbient.rgb;
-                float3 col = _Color.rgb * (ndl + ambient * 0.4);
+                float ndl = saturate(dot(n, l)) * 0.7 + 0.35;
+
+                // Градієнт по висоті: низ темніший (затінок), верх світліший.
+                float grad = saturate(i.height * 0.45);
+                float3 baseCol = _Color.rgb * lerp(0.65, 1.2, grad);
+
+                // Невеликі відмінності відтінку між деревами.
+                baseCol *= lerp(0.88, 1.12, i.tint);
+                baseCol.r *= lerp(0.95, 1.08, i.tint);
+
+                // М'яке підсвічування контуру (rim) від неба.
+                float3 viewDir = normalize(_WorldSpaceCameraPos - i.worldPos);
+                float rim = pow(1 - saturate(dot(viewDir, n)), 3) * 0.25;
+
+                float3 col = baseCol * (ndl + _ATAmbient.rgb * 0.35) + rim * float3(0.8, 0.95, 1.0) * grad;
 
                 float dist = distance(i.worldPos, _WorldSpaceCameraPos);
                 float fog = saturate((dist - _ATFogStart) / max(0.01, _ATFogEnd - _ATFogStart));
