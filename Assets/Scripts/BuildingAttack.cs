@@ -117,6 +117,13 @@ public class BuildingAttack : MonoBehaviour
     // Точка вильоту снаряда — верх будівлі.
     private Vector3 GetMuzzle()
     {
+        ArcaneCrystal crystal = GetComponentInChildren<ArcaneCrystal>();
+        if (crystal != null)
+        {
+            crystal.Pulse();
+            return crystal.transform.position;
+        }
+
         Bounds b = new Bounds(transform.position, Vector3.zero);
         bool first = true;
 

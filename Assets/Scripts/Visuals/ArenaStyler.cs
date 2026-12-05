@@ -39,6 +39,7 @@ public class ArenaStyler : MonoBehaviour
         BuildBorder();
         BuildRiver(river);
         FitBridges(riverBounds);
+        BuildAmbientMagic();
     }
 
     // ===================================================
@@ -368,6 +369,33 @@ public class ArenaStyler : MonoBehaviour
         l.intensity = 1.6f;
         l.shadows = LightShadows.None;
         ps.gameObject.AddComponent<Flicker>();
+    }
+
+    // Магічні вогники, що повільно кружляють над полем (атмосфера).
+    private void BuildAmbientMagic()
+    {
+        ParticleSystem ps = VfxLibrary.Emit(field.center + Vector3.up * 0.9f, new VfxLibrary.Burst
+        {
+            count = 20, rate = 7f, duration = 5f,
+            lifetime = new Vector2(4f, 7f), speed = new Vector2(0.02f, 0.12f),
+            size = new Vector2(0.04f, 0.09f),
+            startColor = new Color(1f, 0.92f, 0.55f, 0.9f), endColor = new Color(0.7f, 0.9f, 1f, 0f),
+            shape = ParticleSystemShapeType.Box, noise = 0.35f, gravity = -0.01f
+        });
+        var main = ps.main;
+        main.loop = true;
+        main.stopAction = ParticleSystemStopAction.None;
+        var shape = ps.shape;
+        shape.shapeType = ParticleSystemShapeType.Box;
+        shape.scale = new Vector3(field.size.x + 4f, 1.2f, field.size.z + 3f);
+
+        // Плавне "мерехтіння" розміру вогників.
+        var sol = ps.sizeOverLifetime;
+        sol.enabled = true;
+        AnimationCurve curve = new AnimationCurve(
+            new Keyframe(0f, 0f), new Keyframe(0.15f, 1f), new Keyframe(0.4f, 0.6f),
+            new Keyframe(0.6f, 1f), new Keyframe(0.85f, 0.7f), new Keyframe(1f, 0f));
+        sol.size = new ParticleSystem.MinMaxCurve(1f, curve);
     }
 
     // ===================================================

@@ -31,6 +31,7 @@ public static class VfxLibrary
         public Texture2D texture;            // null = м'яке коло
         public Vector3 rotation = Vector3.zero;
         public bool worldSpace = true;
+        public bool unscaledTime = false;   // працює навіть коли гра на паузі (екран результату)
     }
 
     private static Material additiveMat;
@@ -317,6 +318,7 @@ public static class VfxLibrary
             : ParticleSystemSimulationSpace.Local;
         main.maxParticles = Mathf.Max(b.count, 10) + Mathf.CeilToInt(b.rate * b.duration) + 10;
         main.stopAction = ParticleSystemStopAction.Destroy;
+        main.useUnscaledTime = b.unscaledTime;
 
         var emission = ps.emission;
         emission.rateOverTime = b.rate;
@@ -408,6 +410,59 @@ public static class VfxLibrary
             endColor = new Color(c.r, c.g, c.b, 0f),
             sizeEnd = 1.4f
         });
+    }
+
+    private static Texture2D slashTex;
+
+    // Дуга удару мечем: півмісяць, що швидко "розкривається" і зникає.
+    public static void Slash(Vector3 position, Vector3 direction, bool enemy)
+    {
+        if (slashTex == null)
+            slashTex = MakeRadial(128, r =>
+            {
+                float d = Mathf.Abs(r - 0.78f);
+                return Mathf.Clamp01(1f - d / 0.12f);
+            });
+
+        GameObject go = GameObject.CreatePrimitive(PrimitiveType.Quad);
+        go.name = "Slash";
+        UnityEngine.Object.Destroy(go.GetComponent<Collider>());
+
+        MeshFilter mf = go.GetComponent<MeshFilter>();
+        Mesh mesh = UnityEngine.Object.Instantiate(mf.sharedMesh);
+        // Лише передня половина кола (дуга), з прозорістю до країв.
+        Color[] colors = new Color[mesh.vertexCount];
+        Vector3[] v = mesh.vertices;
+        for (int i = 0; i < colors.Length; i++) colors[i] = new Color(1f, 1f, 1f, v[i].y > 0f ? 1f : 0f);
+        mesh.colors = colors;
+        mf.sharedMesh = mesh;
+
+        Material m = CreateMaterial(true, slashTex);
+        Color c = enemy ? new Color(1f, 0.7f, 0.6f) : new Color(0.8f, 0.92f, 1f);
+        SetColor(m, c);
+        MeshRenderer mr = go.GetComponent<MeshRenderer>();
+        mr.sharedMaterial = m;
+        mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+
+        Quaternion look = direction.sqrMagnitude > 0.001f ? Quaternion.LookRotation(direction.normalized) : Quaternion.identity;
+        go.transform.position = position;
+        go.transform.rotation = look * Quaternion.Euler(90f, 0f, UnityEngine.Random.Range(-25f, 25f));
+
+        Runner.StartCoroutine(AnimateSlash(go, m, c));
+    }
+
+    private static IEnumerator AnimateSlash(GameObject go, Material m, Color c)
+    {
+        float t = 0f;
+        while (t < 0.22f && go != null)
+        {
+            t += Time.deltaTime;
+            float k = t / 0.22f;
+            go.transform.localScale = Vector3.one * Mathf.Lerp(0.35f, 0.9f, Mathf.Sqrt(k));
+            SetColor(m, new Color(c.r, c.g, c.b, 1f - k));
+            yield return null;
+        }
+        if (go != null) UnityEngine.Object.Destroy(go);
     }
 
     // Магічний спалах при появі юніта.
@@ -629,6 +684,7 @@ public static class VfxLibrary
         softCircle = null; ringTex = null; runeCircleTex = null; scorchTex = null; smokeTex = null;
         runner = null;
         softCircleSprite = null;
+        slashTex = null;
     }
 
     public static VfxRunner Runner

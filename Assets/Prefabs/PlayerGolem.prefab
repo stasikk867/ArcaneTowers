@@ -609,7 +609,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::UnitCombat
   damage: 100
-  attackRange: 1.8
+  attackRange: 0.8
   attackCooldown: 1.5
   attacksGround: 0
   attacksAir: 0

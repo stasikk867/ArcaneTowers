@@ -20,11 +20,20 @@ public class BuildingVisuals : MonoBehaviour
         if (health != null)
             health.OnDamaged += HandleDamaged;
 
-        // Прапор кольору команди на верхівці будівлі.
         bool isPlayer = team == null || team.isPlayerBuilding;
         Bounds b = GetBounds(gameObject);
-        WavingFlag.Create(transform, new Vector3(b.center.x + b.extents.x * 0.45f, b.max.y, b.center.z),
-            VfxLibrary.TeamColor(isPlayer), health != null && health.isMainCastle ? 1.25f : 1f);
+        bool castle = health != null && health.isMainCastle;
+
+        // Магічний кристал над будівлею — з нього вилітають снаряди.
+        ArcaneCrystal.Create(transform, new Vector3(b.center.x, b.max.y + (castle ? 0.55f : 0.45f), b.center.z),
+            VfxLibrary.TeamColor(isPlayer), castle ? 1.3f : 1f);
+
+        // Прапор на задньому зовнішньому куті даху (не закриває башту й кристал).
+        float side = Mathf.Abs(b.center.x) < 0.5f ? 1f : Mathf.Sign(b.center.x);
+        float back = isPlayer ? -1f : 1f; // далі від центру поля
+        WavingFlag.Create(transform,
+            new Vector3(b.center.x + side * b.extents.x * 0.62f, b.max.y - 0.04f, b.center.z + back * b.extents.z * 0.55f),
+            VfxLibrary.TeamColor(isPlayer), castle ? 1.2f : 0.9f);
     }
 
     private void OnDestroy()
@@ -306,7 +315,6 @@ public class WavingFlag : MonoBehaviour
     public static void Create(Transform parent, Vector3 basePos, Color color, float scale)
     {
         GameObject root = new GameObject("Flag");
-        root.transform.SetParent(parent, true);
         root.transform.position = basePos;
 
         Shader lit = Shader.Find("Universal Render Pipeline/Lit");
@@ -315,8 +323,8 @@ public class WavingFlag : MonoBehaviour
         GameObject pole = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
         Object.Destroy(pole.GetComponent<Collider>());
         pole.transform.SetParent(root.transform, false);
-        pole.transform.localScale = new Vector3(0.06f, 0.42f * scale, 0.06f);
-        pole.transform.position = basePos + Vector3.up * 0.42f * scale;
+        pole.transform.localScale = new Vector3(0.05f, 0.5f * scale, 0.05f);
+        pole.transform.position = basePos + Vector3.up * 0.5f * scale;
         Material poleMat = new Material(lit);
         poleMat.SetColor("_BaseColor", new Color(0.35f, 0.25f, 0.15f));
         pole.GetComponent<Renderer>().sharedMaterial = poleMat;
@@ -325,7 +333,7 @@ public class WavingFlag : MonoBehaviour
         Object.Destroy(knob.GetComponent<Collider>());
         knob.transform.SetParent(root.transform, false);
         knob.transform.localScale = Vector3.one * 0.07f;
-        knob.transform.position = basePos + Vector3.up * 0.85f * scale;
+        knob.transform.position = basePos + Vector3.up * 1.0f * scale;
         Material gold = new Material(lit);
         gold.SetColor("_BaseColor", new Color(1f, 0.8f, 0.3f));
         gold.SetFloat("_Metallic", 0.6f);
@@ -334,12 +342,15 @@ public class WavingFlag : MonoBehaviour
         // Полотнище.
         GameObject cloth = new GameObject("Cloth");
         cloth.transform.SetParent(root.transform, false);
-        cloth.transform.position = basePos + Vector3.up * 0.8f * scale;
+        cloth.transform.position = basePos + Vector3.up * 0.96f * scale;
         cloth.transform.localScale = Vector3.one * scale;
         cloth.transform.rotation = Quaternion.identity; // полотнище обернене до камери
 
         WavingFlag flag = cloth.AddComponent<WavingFlag>();
         flag.Build(color);
+
+        // Прикріплюємо до будівлі вже зібраний прапор (зберігаючи світовий розмір).
+        root.transform.SetParent(parent, true);
     }
 
     private void Build(Color color)
@@ -402,5 +413,102 @@ public class WavingFlag : MonoBehaviour
 
         mesh.vertices = verts;
         mesh.RecalculateNormals();
+    }
+}
+
+// Кристал-джерело магії башти: обертається, похитується, світиться кольором
+// команди і спалахує при пострілі.
+public class ArcaneCrystal : MonoBehaviour
+{
+    private Material material;
+    private Light glow;
+    private Color color;
+    private Vector3 basePos;
+    private float pulse;
+    private float seed;
+    private Vector3 baseScale = Vector3.one;
+
+    private void Start() => baseScale = transform.localScale;
+
+    public static ArcaneCrystal Create(Transform parent, Vector3 position, Color color, float scale)
+    {
+        GameObject go = new GameObject("ArcaneCrystal");
+        go.transform.position = position;
+
+        ArcaneCrystal c = go.AddComponent<ArcaneCrystal>();
+        c.color = color;
+        c.basePos = position;
+        c.seed = Random.Range(0f, 10f);
+
+        go.AddComponent<MeshFilter>().sharedMesh = Octahedron(0.16f * scale, 0.3f * scale);
+        c.material = new Material(Shader.Find("Universal Render Pipeline/Lit"));
+        c.material.SetColor("_BaseColor", Color.Lerp(color, Color.white, 0.1f));
+        c.material.SetFloat("_Smoothness", 0.9f);
+        c.material.EnableKeyword("_EMISSION");
+        c.material.SetColor("_EmissionColor", color * 2f);
+        MeshRenderer mr = go.AddComponent<MeshRenderer>();
+        mr.sharedMaterial = c.material;
+        mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+
+        c.glow = go.AddComponent<Light>();
+        c.glow.type = LightType.Point;
+        c.glow.color = color;
+        c.glow.range = 1.6f * scale;
+        c.glow.intensity = 1.2f;
+        c.glow.shadows = LightShadows.None;
+
+        // Іскри магії навколо кристала.
+        ParticleSystem ps = VfxLibrary.Emit(position, new VfxLibrary.Burst
+        {
+            count = 0, rate = 6f, duration = 5f,
+            lifetime = new Vector2(0.8f, 1.4f), speed = new Vector2(0.05f, 0.2f),
+            size = new Vector2(0.03f, 0.07f),
+            startColor = Color.Lerp(color, Color.white, 0.5f), endColor = new Color(color.r, color.g, color.b, 0f),
+            radius = 0.18f * scale, gravity = -0.15f
+        }, go.transform);
+        var main = ps.main; main.loop = true; main.stopAction = ParticleSystemStopAction.None;
+
+        go.transform.SetParent(parent, true);
+        return c;
+    }
+
+    public void Pulse() => pulse = 1f;
+
+    private void Update()
+    {
+        float t = Time.time + seed;
+        transform.position = basePos + Vector3.up * Mathf.Sin(t * 2f) * 0.05f;
+        transform.Rotate(0f, 60f * Time.deltaTime, 0f, Space.World);
+
+        pulse = Mathf.MoveTowards(pulse, 0f, Time.deltaTime * 3f);
+        float k = 1f + pulse * 2.5f + Mathf.Sin(t * 3f) * 0.15f;
+        material.SetColor("_EmissionColor", color * 1.5f * k);
+        glow.intensity = 1.2f * k;
+        transform.localScale = baseScale * (1f + pulse * 0.25f);
+    }
+
+    private static Mesh Octahedron(float r, float h)
+    {
+        Vector3[] pts =
+        {
+            new Vector3(0, h, 0), new Vector3(0, -h, 0),
+            new Vector3(r, 0, 0), new Vector3(0, 0, r), new Vector3(-r, 0, 0), new Vector3(0, 0, -r)
+        };
+        int[,] faces = { {0,3,2},{0,4,3},{0,5,4},{0,2,5},{1,2,3},{1,3,4},{1,4,5},{1,5,2} };
+
+        // Окремі вершини для кожної грані — гострі грані кристала.
+        Vector3[] v = new Vector3[24];
+        int[] tris = new int[24];
+        for (int f = 0; f < 8; f++)
+            for (int k = 0; k < 3; k++)
+            {
+                v[f * 3 + k] = pts[faces[f, k]];
+                tris[f * 3 + k] = f * 3 + k;
+            }
+
+        Mesh m = new Mesh { name = "Crystal", vertices = v, triangles = tris };
+        m.RecalculateNormals();
+        m.RecalculateBounds();
+        return m;
     }
 }

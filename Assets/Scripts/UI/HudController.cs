@@ -832,11 +832,55 @@ public class HudController : MonoBehaviour
 
             if (placement != null) placement.CancelPlacement();
             if (spells != null) spells.CancelSpell();
+
+            CelebrateResult(r);
         }
 
         float t = Mathf.Clamp01((Time.unscaledTime - resultShownAt) / 0.35f);
         resultGroup.alpha = t;
         resultTitle.rectTransform.localScale = Vector3.one * Mathf.Lerp(1.6f, 1f, 1f - Mathf.Pow(1f - t, 3f));
+    }
+
+    // Конфеті й зірки при перемозі, падаючий попіл при поразці.
+    private void CelebrateResult(string r)
+    {
+        Camera cam = Camera.main;
+        if (cam == null) return;
+        Vector3 front = cam.transform.position + cam.transform.forward * 6f + cam.transform.up * 2.5f;
+
+        if (r == "VICTORY")
+        {
+            Color[] palette = { new Color(1f, 0.85f, 0.3f), new Color(0.4f, 0.75f, 1f), new Color(1f, 0.45f, 0.5f), new Color(0.5f, 1f, 0.55f) };
+            foreach (Color c in palette)
+            {
+                VfxLibrary.Emit(front, new VfxLibrary.Burst
+                {
+                    count = 40, lifetime = new Vector2(2.5f, 4f), speed = new Vector2(2f, 5f),
+                    size = new Vector2(0.06f, 0.12f), startColor = c, endColor = new Color(c.r, c.g, c.b, 0f),
+                    gravity = 0.35f, radius = 2.5f, additive = false, noise = 0.6f,
+                    shape = ParticleSystemShapeType.Hemisphere, rotation = new Vector3(-90f, 0f, 0f),
+                    unscaledTime = true, drag = 0.8f
+                });
+            }
+
+            VfxLibrary.Emit(front, new VfxLibrary.Burst
+            {
+                count = 30, lifetime = new Vector2(1f, 2f), speed = new Vector2(1f, 3f),
+                size = new Vector2(0.1f, 0.25f), startColor = new Color(1f, 0.95f, 0.6f),
+                endColor = new Color(1f, 0.8f, 0.3f, 0f), radius = 1.5f, unscaledTime = true, sizeEnd = 0.2f
+            });
+        }
+        else if (r == "DEFEAT")
+        {
+            VfxLibrary.Emit(front + cam.transform.up * 2f, new VfxLibrary.Burst
+            {
+                count = 0, rate = 25f, duration = 4f,
+                lifetime = new Vector2(3f, 5f), speed = new Vector2(0.1f, 0.4f),
+                size = new Vector2(0.05f, 0.1f), startColor = new Color(0.4f, 0.38f, 0.42f, 0.8f),
+                endColor = new Color(0.2f, 0.2f, 0.2f, 0f), gravity = 0.05f, radius = 4f,
+                additive = false, noise = 0.3f, unscaledTime = true
+            });
+        }
     }
 
     private string ReasonText()

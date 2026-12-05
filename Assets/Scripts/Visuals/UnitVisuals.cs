@@ -36,6 +36,13 @@ public class UnitVisuals : MonoBehaviour
     private string currentState = "";
     private bool hasDroneParams;
     private float bobPhase;
+    private float spawnAnim;
+
+    private static float EaseOutBack(float t)
+    {
+        const float c1 = 1.70158f, c3 = c1 + 1f;
+        return 1f + c3 * Mathf.Pow(t - 1f, 3f) + c1 * Mathf.Pow(t - 1f, 2f);
+    }
     private const float visualScale = 1.0f;
 
     private void Start()
@@ -297,7 +304,16 @@ public class UnitVisuals : MonoBehaviour
         model.localRotation = modelBaseRot * Quaternion.Euler(tilt, 0f, sway);
 
         float squash = 1f + Mathf.Sin(attackAnim * Mathf.PI) * 0.08f;
-        model.localScale = new Vector3(modelBaseScale.x * squash, modelBaseScale.y / squash, modelBaseScale.z * squash);
+
+        // Дихання, коли юніт стоїть.
+        float breathe = 1f + Mathf.Sin(Time.time * 2.2f + bobPhase) * 0.018f * (1f - moveBlend);
+
+        // Поява: юніт "вистрибує" з порталу з легким перебільшенням масштабу.
+        spawnAnim = Mathf.MoveTowards(spawnAnim, 1f, Time.deltaTime * 3.5f);
+        float s = spawnAnim < 1f ? EaseOutBack(spawnAnim) : 1f;
+
+        model.localScale = new Vector3(modelBaseScale.x * squash, modelBaseScale.y / squash * breathe, modelBaseScale.z * squash) * Mathf.Max(0.01f, s);
+        model.localPosition += Vector3.up * (1f - Mathf.Clamp01(spawnAnim * 1.4f)) * 0.5f;
     }
 
     private void UpdateAnimator(bool moving)
@@ -364,6 +380,15 @@ public class UnitVisuals : MonoBehaviour
 
         bool ranged = combat != null && combat.usesProjectile;
         GameAudio.Play(ranged ? GameAudio.Sfx.Bow : GameAudio.Sfx.Sword, transform.position);
+
+        // Дуга удару для бійців ближнього бою.
+        if (!ranged && target != null && (combat == null || !combat.explodeOnAttack))
+        {
+            Vector3 dir = target.position - transform.position;
+            dir.y = 0f;
+            VfxLibrary.Slash(transform.position + Vector3.up * 0.35f + dir.normalized * 0.25f, dir,
+                team != null && !team.isPlayerUnit);
+        }
     }
 
     private void HandleDamaged(int amount)

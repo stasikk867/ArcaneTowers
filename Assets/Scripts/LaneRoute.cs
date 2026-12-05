@@ -31,6 +31,8 @@ public class LaneRoute : MonoBehaviour
             leftBridgeX = ArenaLayout.LeftLaneX;
             rightBridgeX = ArenaLayout.RightLaneX;
             bridgeZ = ArenaLayout.RiverZ;
+            // Міст вважається пройденим лише після виходу на протилежний берег.
+            bridgeCrossingOffset = ArenaLayout.RiverHalfWidth + 0.25f;
         }
 
         // Визначаємо дорогу за найближчим мостом.

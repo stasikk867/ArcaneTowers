@@ -44,6 +44,7 @@ public class UnitMovement : MonoBehaviour
 
         targetHeight = transform.position.y +
             (myTeam.isFlying ? flightHeight : 0f);
+        lastSafePosition = transform.position;
     }
 
     private void Update()
@@ -92,6 +93,7 @@ public class UnitMovement : MonoBehaviour
         }
 
         KeepDistanceFromAllies();
+        ConstrainToWalkable();
 
         if (myTeam.isFlying)
         {
@@ -179,13 +181,56 @@ public class UnitMovement : MonoBehaviour
         return false;
     }
 
+    // Спершу виходимо до входу на міст на своєму березі, потім ідемо прямо
+    // по мосту (раніше юніт ішов навскіс і перетинав річку вбрід).
     private void MoveToBridge()
     {
         Vector3 bridgePosition =
             laneRoute.GetBridgePosition(transform.position.y);
 
+        if (!myTeam.isFlying && ArenaLayout.Valid &&
+            Mathf.Abs(transform.position.x - laneRoute.LaneX) > 0.12f)
+        {
+            float side = myTeam.isPlayerUnit ? -1f : 1f;
+            float entryZ = ArenaLayout.RiverZ + side * (ArenaLayout.RiverHalfWidth + 0.35f);
+
+            // Якщо юніт ще далеко від річки — не обов'язково підходити до самого краю.
+            float z = transform.position.z;
+            bool beforeEntry = myTeam.isPlayerUnit ? z < entryZ : z > entryZ;
+            Vector3 entry = new Vector3(laneRoute.LaneX, transform.position.y, beforeEntry ? Mathf.MoveTowards(z, entryZ, 0.6f) : entryZ);
+            MoveHorizontally(entry);
+            return;
+        }
+
         MoveHorizontally(bridgePosition);
     }
+
+    // Наземні юніти не можуть заходити у воду (окрім мостів) і виходити за поле.
+    private void ConstrainToWalkable()
+    {
+        if (myTeam.isFlying || !ArenaLayout.Valid) return;
+
+        Vector3 p = transform.position;
+        Bounds f = ArenaLayout.Field;
+        p.x = Mathf.Clamp(p.x, f.min.x + 0.2f, f.max.x - 0.2f);
+        p.z = Mathf.Clamp(p.z, f.min.z + 0.2f, f.max.z - 0.2f);
+
+        if (ArenaLayout.IsInWater(p))
+        {
+            float rz = ArenaLayout.RiverZ;
+            float half = ArenaLayout.RiverHalfWidth + 0.13f;
+            float fromZ = lastSafePosition.z;
+            p.z = fromZ >= rz ? rz + half : rz - half;
+        }
+        else
+        {
+            lastSafePosition = p;
+        }
+
+        transform.position = p;
+    }
+
+    private Vector3 lastSafePosition;
 
     private Transform FindTarget()
     {
