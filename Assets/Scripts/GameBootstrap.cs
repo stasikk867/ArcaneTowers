@@ -35,6 +35,7 @@ public static class GameBootstrap
         GameAudio.Bootstrap();
         CameraFramer.Bootstrap();
         ArenaDecorator.Bootstrap();
+        ArenaStyler.Bootstrap();
         HudController.Bootstrap();
     }
 }

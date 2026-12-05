@@ -53,6 +53,12 @@ public class MainMenuController : MonoBehaviour
         // Складність застосовуємо в будь-якому випадку.
         ApplyDifficulty();
 
+#if UNITY_EDITOR
+        // Автотест у редакторі (див. HudController) — без меню.
+        if (System.IO.File.Exists("Temp/arcane_autotest"))
+            SkipNextMenu = true;
+#endif
+
         if (SkipNextMenu)
         {
             SkipNextMenu = false;
@@ -111,7 +117,7 @@ public class MainMenuController : MonoBehaviour
         Place(title.rectTransform, new Vector2(0.5f, 1f), new Vector2(0f, -200f), new Vector2(1600f, 200f));
 
         TMP_Text subtitle = Txt(root, "Тактична битва магічних веж", 40, new Color(0.85f, 0.8f, 1f));
-        Place(subtitle.rectTransform, new Vector2(0.5f, 1f), new Vector2(0f, -330f), new Vector2(1200f, 60f));
+        Place(subtitle.rectTransform, new Vector2(0.5f, 1f), new Vector2(0f, -360f), new Vector2(1200f, 60f));
 
         // Кнопки.
         float y = 70f;
