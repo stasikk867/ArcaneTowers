@@ -1,4 +1,5 @@
 
+using System;
 using UnityEngine;
 
 public class UnitCombat : MonoBehaviour
@@ -20,6 +21,9 @@ public class UnitCombat : MonoBehaviour
     public Transform projectileSpawnPoint;
 
     private float nextAttackTime;
+
+    // Подія атаки: використовується анімацією та звуком.
+    public event Action<Transform> OnAttack;
 
     private UnitTeam myTeam;
     private LaneRoute laneRoute;
@@ -216,6 +220,8 @@ public class UnitCombat : MonoBehaviour
         if (target == null)
             return;
 
+        OnAttack?.Invoke(target);
+
         if (usesProjectile && projectilePrefab != null)
         {
             Transform spawnPoint = projectileSpawnPoint != null
@@ -240,6 +246,8 @@ public class UnitCombat : MonoBehaviour
         {
             UnitHealth unitHealth =
                 target.GetComponent<UnitHealth>();
+
+            VfxLibrary.HitSpark(target.position + Vector3.up * 0.4f, false);
 
             if (unitHealth != null)
             {

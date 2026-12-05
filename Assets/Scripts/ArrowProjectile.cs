@@ -50,6 +50,9 @@ public class ArrowProjectile : MonoBehaviour
         if (target == null)
             return;
 
+        VfxLibrary.HitSpark(transform.position, false);
+        GameAudio.Play(GameAudio.Sfx.ArrowHit, transform.position);
+
         UnitHealth unitHealth = target.GetComponent<UnitHealth>();
 
         if (unitHealth != null)

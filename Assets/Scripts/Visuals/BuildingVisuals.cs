@@ -1,0 +1,290 @@
+using System.Collections;
+using UnityEngine;
+
+// Візуальна реакція будівель: тремтіння і пил від влучань,
+// вибух з уламками й димом при руйнуванні, руїни на місці башти.
+public class BuildingVisuals : MonoBehaviour
+{
+    private BuildingHealth health;
+    private BuildingTeam team;
+    private Vector3 basePosition;
+    private float shake;
+    private float nextDust;
+
+    private void Start()
+    {
+        health = GetComponent<BuildingHealth>();
+        team = GetComponent<BuildingTeam>();
+        basePosition = transform.position;
+
+        if (health != null)
+            health.OnDamaged += HandleDamaged;
+    }
+
+    private void OnDestroy()
+    {
+        if (health != null)
+            health.OnDamaged -= HandleDamaged;
+    }
+
+    private void HandleDamaged(int amount)
+    {
+        shake = Mathf.Min(1f, shake + amount / 250f);
+
+        DamageNumbers.Show(GetTop() + Vector3.up * 0.2f, "-" + amount, new Color(1f, 0.6f, 0.3f), 1.2f);
+        GameAudio.Play(GameAudio.Sfx.BuildingHit, transform.position);
+
+        if (Time.time >= nextDust)
+        {
+            nextDust = Time.time + 0.25f;
+
+            VfxLibrary.Emit(GetTop() - Vector3.up * 0.3f, new VfxLibrary.Burst
+            {
+                count = 6,
+                lifetime = new Vector2(0.5f, 0.9f),
+                speed = new Vector2(0.3f, 0.9f),
+                size = new Vector2(0.2f, 0.4f),
+                startColor = new Color(0.7f, 0.65f, 0.55f, 0.5f),
+                endColor = new Color(0.6f, 0.6f, 0.6f, 0f),
+                additive = false,
+                texture = VfxLibrary.Smoke,
+                sizeEnd = 1.6f,
+                radius = 0.4f,
+                gravity = 0.1f
+            });
+        }
+    }
+
+    private void LateUpdate()
+    {
+        if (shake <= 0f)
+            return;
+
+        shake = Mathf.MoveTowards(shake, 0f, Time.deltaTime * 3f);
+        float s = shake * 0.05f;
+        transform.position = basePosition + new Vector3(Random.Range(-s, s), 0f, Random.Range(-s, s));
+
+        if (shake <= 0f)
+            transform.position = basePosition;
+    }
+
+    private Vector3 GetTop()
+    {
+        Bounds b = GetBounds(gameObject);
+        return new Vector3(transform.position.x, b.max.y, transform.position.z);
+    }
+
+    private static Bounds GetBounds(GameObject go)
+    {
+        Bounds b = new Bounds(go.transform.position, Vector3.one);
+        bool first = true;
+
+        foreach (Renderer r in go.GetComponentsInChildren<Renderer>())
+        {
+            if (r is ParticleSystemRenderer) continue;
+            if (first) { b = r.bounds; first = false; }
+            else b.Encapsulate(r.bounds);
+        }
+
+        return b;
+    }
+
+    // ===================================================
+    // РУЙНУВАННЯ
+    // ===================================================
+
+    public static void Collapse(BuildingHealth building)
+    {
+        if (building == null) return;
+
+        Bounds b = GetBounds(building.gameObject);
+        Vector3 center = b.center;
+        Vector3 ground = new Vector3(center.x, b.min.y, center.z);
+        float size = Mathf.Max(b.size.x, b.size.z);
+        bool big = building.isMainCastle;
+
+        // Колір каменю беремо з матеріалу будівлі.
+        Color stone = new Color(0.55f, 0.52f, 0.5f);
+        Renderer anyRenderer = building.GetComponentInChildren<Renderer>();
+        if (anyRenderer != null && anyRenderer.sharedMaterial != null)
+        {
+            Material m = anyRenderer.sharedMaterial;
+            if (m.HasProperty("_BaseColor")) stone = m.GetColor("_BaseColor") * 0.8f;
+            else if (m.HasProperty("_Color")) stone = m.GetColor("_Color") * 0.8f;
+            stone.a = 1f;
+        }
+
+        // Спалах і вогняна куля вибуху.
+        VfxLibrary.FlashLight(center, new Color(1f, 0.6f, 0.3f), 8f, size * 4f, 0.6f);
+
+        VfxLibrary.Emit(center, new VfxLibrary.Burst
+        {
+            count = big ? 45 : 30,
+            lifetime = new Vector2(0.4f, 0.8f),
+            speed = new Vector2(1.5f, 4f),
+            size = new Vector2(0.4f, 0.9f),
+            startColor = new Color(1f, 0.75f, 0.35f),
+            endColor = new Color(0.8f, 0.2f, 0.05f, 0f),
+            radius = size * 0.3f,
+            sizeEnd = 1.5f,
+            drag = 3f
+        });
+
+        // Стовп пилу та диму.
+        VfxLibrary.Emit(ground + Vector3.up * 0.2f, new VfxLibrary.Burst
+        {
+            count = big ? 40 : 28,
+            rate = 25f,
+            duration = 1.2f,
+            lifetime = new Vector2(1.5f, 2.8f),
+            speed = new Vector2(0.4f, 1.6f),
+            size = new Vector2(0.6f, 1.3f),
+            startColor = new Color(0.55f, 0.5f, 0.45f, 0.7f),
+            endColor = new Color(0.35f, 0.35f, 0.35f, 0f),
+            additive = false,
+            texture = VfxLibrary.Smoke,
+            radius = size * 0.45f,
+            sizeEnd = 2.2f,
+            gravity = -0.05f,
+            drag = 1f,
+            shape = ParticleSystemShapeType.Hemisphere
+        });
+
+        // Іскри.
+        VfxLibrary.Emit(center, new VfxLibrary.Burst
+        {
+            count = 30,
+            lifetime = new Vector2(0.4f, 1f),
+            speed = new Vector2(3f, 7f),
+            size = new Vector2(0.04f, 0.08f),
+            startColor = new Color(1f, 0.8f, 0.4f),
+            endColor = new Color(1f, 0.3f, 0f, 0f),
+            gravity = 1f,
+            stretch = true,
+            radius = size * 0.2f
+        });
+
+        // Фізичні уламки.
+        int pieces = big ? 22 : 14;
+        for (int i = 0; i < pieces; i++)
+            SpawnDebris(center + Random.insideUnitSphere * size * 0.3f, stone, size, center);
+
+        // Руїни: темна пляма та кілька каменів, що лишаються на полі.
+        VfxLibrary.GroundDecal(ground, size * 0.9f, VfxLibrary.Scorch, new Color(1f, 1f, 1f, 1f), 9999f);
+        for (int i = 0; i < (big ? 9 : 6); i++)
+            SpawnRubble(ground, stone, size);
+
+        CameraShake.Shake(big ? 0.35f : 0.22f, big ? 0.7f : 0.45f);
+        GameAudio.Play(GameAudio.Sfx.TowerDestroyed, center);
+    }
+
+    private static void SpawnDebris(Vector3 position, Color color, float size, Vector3 center)
+    {
+        GameObject piece = GameObject.CreatePrimitive(PrimitiveType.Cube);
+        piece.name = "Debris";
+        piece.transform.position = position;
+        piece.transform.rotation = Random.rotation;
+        piece.transform.localScale = Vector3.one * Random.Range(0.08f, 0.22f) * Mathf.Max(1f, size * 0.6f);
+
+        SetColor(piece, color * Random.Range(0.8f, 1.1f));
+
+        Rigidbody rb = piece.AddComponent<Rigidbody>();
+        rb.mass = 0.3f;
+        Vector3 dir = (position - center).normalized + Vector3.up * 1.2f;
+        rb.linearVelocity = dir * Random.Range(2f, 5f);
+        rb.angularVelocity = Random.insideUnitSphere * 10f;
+
+        // Уламки не мають заважати рейкастам гравця й юнітам.
+        piece.layer = 2; // Ignore Raycast
+
+        VfxLibrary.Runner.StartCoroutine(SinkAndDestroy(piece, Random.Range(2.5f, 3.5f)));
+    }
+
+    private static void SpawnRubble(Vector3 ground, Color color, float size)
+    {
+        GameObject rock = GameObject.CreatePrimitive(PrimitiveType.Cube);
+        rock.name = "Rubble";
+        Object.Destroy(rock.GetComponent<Collider>());
+
+        Vector2 offset = Random.insideUnitCircle * size * 0.45f;
+        float s = Random.Range(0.12f, 0.3f) * Mathf.Max(1f, size * 0.5f);
+
+        rock.transform.position = ground + new Vector3(offset.x, s * 0.3f, offset.y);
+        rock.transform.rotation = Quaternion.Euler(Random.Range(-25f, 25f), Random.Range(0f, 360f), Random.Range(-25f, 25f));
+        rock.transform.localScale = new Vector3(s, s * 0.6f, s * Random.Range(0.8f, 1.3f));
+
+        SetColor(rock, color * Random.Range(0.6f, 0.9f));
+    }
+
+    private static void SetColor(GameObject go, Color color)
+    {
+        Renderer r = go.GetComponent<Renderer>();
+        Shader lit = Shader.Find("Universal Render Pipeline/Lit");
+        Material m = lit != null ? new Material(lit) : new Material(r.sharedMaterial);
+        VfxLibrary.SetColor(m, color);
+        r.sharedMaterial = m;
+    }
+
+    private static IEnumerator SinkAndDestroy(GameObject go, float delay)
+    {
+        yield return new WaitForSeconds(delay);
+
+        if (go == null) yield break;
+
+        Rigidbody rb = go.GetComponent<Rigidbody>();
+        if (rb != null) Object.Destroy(rb);
+        Collider c = go.GetComponent<Collider>();
+        if (c != null) Object.Destroy(c);
+
+        float t = 0f;
+        Vector3 start = go.transform.localScale;
+        while (t < 0.6f && go != null)
+        {
+            t += Time.deltaTime;
+            go.transform.localScale = Vector3.Lerp(start, Vector3.zero, t / 0.6f);
+            yield return null;
+        }
+
+        if (go != null) Object.Destroy(go);
+    }
+}
+
+// Тремтіння камери під час вибухів.
+public class CameraShake : MonoBehaviour
+{
+    private float strength;
+    private float timeLeft;
+    private float duration;
+    private Vector3 offset;
+
+    public static void Shake(float amount, float time)
+    {
+        Camera cam = Camera.main;
+        if (cam == null) return;
+
+        CameraShake s = cam.GetComponent<CameraShake>();
+        if (s == null) s = cam.gameObject.AddComponent<CameraShake>();
+
+        s.strength = Mathf.Max(s.strength, amount);
+        s.duration = Mathf.Max(s.timeLeft, time);
+        s.timeLeft = s.duration;
+    }
+
+    private void LateUpdate()
+    {
+        // Знімаємо зсув попереднього кадру, щоб камера не "відпливала".
+        transform.position -= offset;
+        offset = Vector3.zero;
+
+        if (timeLeft <= 0f)
+        {
+            strength = 0f;
+            return;
+        }
+
+        timeLeft -= Time.unscaledDeltaTime;
+        float k = duration > 0f ? timeLeft / duration : 0f;
+        offset = Random.insideUnitSphere * strength * k;
+        transform.position += offset;
+    }
+}

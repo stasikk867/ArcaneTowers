@@ -21,11 +21,17 @@ public class BuildingHealth : MonoBehaviour
 
     public static event Action<BuildingHealth> OnBuildingDestroyed;
 
+    // Подія для ефектів влучання (тремтіння, пил, числа шкоди).
+    public event Action<int> OnDamaged;
+
     private void Start()
     {
         currentHealth = maxHealth;
 
         UpdateHealthBar();
+
+        if (GetComponent<BuildingVisuals>() == null)
+            gameObject.AddComponent<BuildingVisuals>();
     }
 
     public void TakeDamage(int damage)
@@ -38,7 +44,7 @@ public class BuildingHealth : MonoBehaviour
 
         UpdateHealthBar();
 
-        Debug.Log(gameObject.name + " HP: " + currentHealth);
+        OnDamaged?.Invoke(damage);
 
         if (IsDestroyed)
         {
@@ -65,6 +71,12 @@ public class BuildingHealth : MonoBehaviour
         UpdateHealthBar();
 
         OnBuildingDestroyed?.Invoke(this);
+
+        // Ефект руйнування: вибух, уламки, дим, руїни.
+        BuildingVisuals.Collapse(this);
+
+        if (healthBar != null)
+            healthBar.gameObject.SetActive(false);
 
         Debug.Log("Building destroyed: " + gameObject.name);
 

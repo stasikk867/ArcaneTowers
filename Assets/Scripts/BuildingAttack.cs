@@ -70,7 +70,7 @@ public class BuildingAttack : MonoBehaviour
         // Атакуємо найближчого допустимого юніта
         if (unitTarget != null)
         {
-            unitTarget.TakeDamage(damage);
+            MagicProjectile.Launch(GetMuzzle(), unitTarget.transform, damage, isPlayerBuilding);
             nextAttackTime = Time.time + attackCooldown;
             return;
         }
@@ -110,8 +110,24 @@ public class BuildingAttack : MonoBehaviour
 
         if (buildingTarget != null)
         {
-            buildingTarget.TakeDamage(damage);
+            MagicProjectile.Launch(GetMuzzle(), buildingTarget.transform, damage, isPlayerBuilding);
             nextAttackTime = Time.time + attackCooldown;
         }
+    }
+
+    // Точка вильоту снаряда — верх будівлі.
+    private Vector3 GetMuzzle()
+    {
+        Bounds b = new Bounds(transform.position, Vector3.zero);
+        bool first = true;
+
+        foreach (Renderer r in GetComponentsInChildren<Renderer>())
+        {
+            if (r is ParticleSystemRenderer) continue;
+            if (first) { b = r.bounds; first = false; }
+            else b.Encapsulate(r.bounds);
+        }
+
+        return new Vector3(transform.position.x, first ? transform.position.y + 1f : b.max.y, transform.position.z);
     }
 }

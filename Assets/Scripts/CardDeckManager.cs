@@ -25,6 +25,10 @@ public class CardDeckManager : MonoBehaviour
 
     private bool actionInProgress;
 
+    // Для інтерфейсу: чи зараз вибирається місце / ціль для карти.
+    public bool IsBusy => actionInProgress;
+    public Card PendingCard { get; private set; }
+
     private void Start()
     {
         if (energySystem == null)
@@ -75,6 +79,8 @@ public class CardDeckManager : MonoBehaviour
 
         if (index < 0 || index >= availableCards)
             return;
+
+        PendingCard = selectedCard;
 
         if (selectedCard.action == null ||
             selectedCard.action.GetPersistentEventCount() == 0)
@@ -244,6 +250,7 @@ public class CardDeckManager : MonoBehaviour
         cards.Add(card);
 
         actionInProgress = false;
+        PendingCard = null;
 
         RefreshDeck();
 
@@ -253,6 +260,7 @@ public class CardDeckManager : MonoBehaviour
     public void CancelCardAction()
     {
         actionInProgress = false;
+        PendingCard = null;
 
         Debug.Log("Дію картки скасовано.");
     }

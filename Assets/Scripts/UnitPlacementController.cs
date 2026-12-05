@@ -23,12 +23,22 @@ public class UnitPlacementController : MonoBehaviour
 
     private bool isPlacing;
 
+    // Підсвітка дозволеної зони та маркер під курсором.
+    private readonly TargetIndicator cursorIndicator = new TargetIndicator();
+    private GameObject zoneOverlay;
+
     public bool IsPlacing => isPlacing;
 
     private void Update()
     {
         if (!isPlacing)
+        {
+            cursorIndicator.Hide();
+            if (zoneOverlay != null) zoneOverlay.SetActive(false);
             return;
+        }
+
+        UpdatePlacementPreview();
 
         if (Keyboard.current != null &&
             Keyboard.current.escapeKey.wasPressedThisFrame)
@@ -54,6 +64,104 @@ public class UnitPlacementController : MonoBehaviour
             return;
 
         TryPlaceUnit();
+    }
+
+    private void UpdatePlacementPreview()
+    {
+        ShowZoneOverlay();
+
+        if (Camera.main == null || Mouse.current == null)
+            return;
+
+        Ray ray = Camera.main.ScreenPointToRay(Mouse.current.position.ReadValue());
+
+        if (!battlefieldCollider.Raycast(ray, out RaycastHit hit, 200f))
+        {
+            cursorIndicator.Hide();
+            return;
+        }
+
+        bool valid = IsValidPosition(hit.point, false);
+        Color c = valid ? new Color(0.3f, 0.7f, 1f, 0.95f) : new Color(1f, 0.25f, 0.2f, 0.95f);
+        cursorIndicator.Show(hit.point, 0.45f, c, VfxLibrary.Ring);
+    }
+
+    private void ShowZoneOverlay()
+    {
+        Bounds b = battlefieldCollider.bounds;
+
+        if (zoneOverlay == null)
+        {
+            zoneOverlay = GameObject.CreatePrimitive(PrimitiveType.Quad);
+            zoneOverlay.name = "PlacementZone";
+            Destroy(zoneOverlay.GetComponent<Collider>());
+            zoneOverlay.layer = 2;
+
+            MeshFilter mf = zoneOverlay.GetComponent<MeshFilter>();
+            Mesh mesh = Instantiate(mf.sharedMesh);
+            Color[] colors = new Color[mesh.vertexCount];
+            for (int i = 0; i < colors.Length; i++) colors[i] = Color.white;
+            mesh.colors = colors;
+            mf.sharedMesh = mesh;
+
+            Material m = VfxLibrary.CreateMaterial(true, null);
+            MeshRenderer mr = zoneOverlay.GetComponent<MeshRenderer>();
+            mr.sharedMaterial = m;
+            mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+        }
+
+        float zMin = b.min.z;
+        float zMax = -riverHalfWidth;
+
+        zoneOverlay.SetActive(true);
+        zoneOverlay.transform.position = new Vector3(b.center.x, b.max.y + 0.06f, (zMin + zMax) * 0.5f);
+        zoneOverlay.transform.rotation = Quaternion.Euler(90f, 0f, 0f);
+        zoneOverlay.transform.localScale = new Vector3(b.size.x, zMax - zMin, 1f);
+
+        float pulse = 0.12f + Mathf.Sin(Time.unscaledTime * 4f) * 0.04f;
+        VfxLibrary.SetColor(zoneOverlay.GetComponent<MeshRenderer>().sharedMaterial,
+            new Color(0.3f, 0.65f, 1f, pulse));
+    }
+
+    // Чи можна поставити юніта в цю точку (ті самі правила, що й у TryPlaceUnit).
+    private bool IsValidPosition(Vector3 position, bool log)
+    {
+        Bounds bounds = battlefieldCollider.bounds;
+
+        if (position.x < bounds.min.x || position.x > bounds.max.x ||
+            position.z < bounds.min.z || position.z > bounds.max.z)
+        {
+            if (log) Debug.Log("Точка поза межами арени!");
+            return false;
+        }
+
+        if (position.z >= -riverHalfWidth)
+        {
+            if (log) Debug.Log("Не можна розміщувати юнітів у річці або на території ворога!");
+            return false;
+        }
+
+        foreach (BuildingHealth building in FindObjectsByType<BuildingHealth>(FindObjectsSortMode.None))
+        {
+            if (building == null || building.IsDestroyed)
+                continue;
+
+            foreach (Collider buildingCollider in building.GetComponentsInChildren<Collider>())
+            {
+                if (buildingCollider == null || !buildingCollider.enabled || buildingCollider.isTrigger)
+                    continue;
+
+                Vector3 closestPoint = buildingCollider.ClosestPoint(position);
+
+                if (HorizontalDistance(position, closestPoint) < minDistanceFromBuildings)
+                {
+                    if (log) Debug.Log("Занадто близько до будівлі!");
+                    return false;
+                }
+            }
+        }
+
+        return true;
     }
 
     public bool BeginPlacement(
@@ -127,64 +235,10 @@ public class UnitPlacementController : MonoBehaviour
         Vector3 position = hit.point;
         Bounds bounds = battlefieldCollider.bounds;
 
-        // Перевірка меж арени.
-        if (position.x < bounds.min.x ||
-            position.x > bounds.max.x ||
-            position.z < bounds.min.z ||
-            position.z > bounds.max.z)
+        if (!IsValidPosition(position, true))
         {
-            Debug.Log("Точка поза межами арени!");
+            GameAudio.Play(GameAudio.Sfx.Denied);
             return;
-        }
-
-        // Забороняємо річку та територію ворога.
-        if (position.z >= -riverHalfWidth)
-        {
-            Debug.Log(
-                "Не можна розміщувати юнітів у річці " +
-                "або на території ворога!"
-            );
-            return;
-        }
-
-        // Перевіряємо, чи не розміщуємо юніта
-        // всередині або надто близько до будівлі.
-        BuildingHealth[] buildings =
-            FindObjectsByType<BuildingHealth>(
-                FindObjectsSortMode.None
-            );
-
-        foreach (BuildingHealth building in buildings)
-        {
-            if (building == null || building.IsDestroyed)
-                continue;
-
-            Collider[] colliders =
-                building.GetComponentsInChildren<Collider>();
-
-            foreach (Collider buildingCollider in colliders)
-            {
-                if (buildingCollider == null ||
-                    !buildingCollider.enabled ||
-                    buildingCollider.isTrigger)
-                    continue;
-
-                Vector3 closestPoint =
-                    buildingCollider.ClosestPoint(position);
-
-                float distance = HorizontalDistance(
-                    position,
-                    closestPoint
-                );
-
-                if (distance < minDistanceFromBuildings)
-                {
-                    Debug.Log(
-                        "Занадто близько до будівлі!"
-                    );
-                    return;
-                }
-            }
         }
 
         // Перевіряємо та списуємо енергію.
@@ -213,9 +267,7 @@ public class UnitPlacementController : MonoBehaviour
         if (team != null)
             team.isPlayerUnit = true;
 
-        Debug.Log(
-            "Юніта розміщено: " + spawnedUnit.name
-        );
+        GameAudio.Play(GameAudio.Sfx.CardPlay);
 
         CompletePlacement(true);
     }

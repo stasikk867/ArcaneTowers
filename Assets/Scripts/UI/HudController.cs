@@ -1,0 +1,817 @@
+using System.Collections.Generic;
+using TMPro;
+using UnityEngine;
+using UnityEngine.EventSystems;
+using UnityEngine.InputSystem;
+using UnityEngine.UI;
+
+// Новий ігровий інтерфейс, що будується з коду при старті сцени.
+// Логіка гри не змінюється: картки HUD викликають ті самі кнопки
+// CardDeckManager, а дані беруться з EnergySystem, MatchTimer,
+// GameResultManager. Старий простий UI ховається.
+public class HudController : MonoBehaviour
+{
+    // ---------- посилання на ігрові системи ----------
+    private CardDeckManager deck;
+    private EnergySystem energy;
+    private MatchTimer timer;
+    private GameResultManager result;
+    private RestartManager restart;
+    private EnemyAIController ai;
+    private UnitPlacementController placement;
+    private SpellController spells;
+
+    private TMP_FontAsset font;
+    private RectTransform root;
+
+    // ---------- елементи HUD ----------
+    private class CardView
+    {
+        public RectTransform rect;
+        public Image frame;
+        public Image glow;
+        public Image icon;
+        public TMP_Text title;
+        public TMP_Text cost;
+        public Image costGem;
+        public Image dim;
+        public TMP_Text hotkey;
+        public int slot;
+        public Vector2 basePos;
+        public float hover;
+        public float pop;
+        public CardDeckManager.Card shown;
+    }
+
+    private readonly List<CardView> cardViews = new List<CardView>();
+    private Image nextIcon;
+    private TMP_Text nextTitle;
+
+    private readonly List<Image> energyCells = new List<Image>();
+    private Image energyProgress;
+    private TMP_Text energyText;
+
+    private TMP_Text timerText;
+    private Image timerPanel;
+    private TMP_Text doubleEnergyLabel;
+
+    private TMP_Text playerCrowns;
+    private TMP_Text enemyCrowns;
+    private TMP_Text aiLabel;
+
+    private GameObject resultPanel;
+    private TMP_Text resultTitle;
+    private TMP_Text resultDetails;
+    private CanvasGroup resultGroup;
+    private float resultShownAt = -1f;
+
+    private TMP_Text bannerText;
+    private float bannerUntil;
+
+    private TMP_Text hintText;
+
+    private readonly Dictionary<BuildingHealth, WorldBar> buildingBars = new Dictionary<BuildingHealth, WorldBar>();
+
+    private class WorldBar
+    {
+        public RectTransform rect;
+        public Image fill;
+        public Image lag;
+        public TMP_Text label;
+        public float shown;
+    }
+
+    private static readonly Color PlayerColor = new Color(0.25f, 0.6f, 1f);
+    private static readonly Color EnemyColor = new Color(1f, 0.32f, 0.27f);
+    private static readonly Color EnergyColor = new Color(0.85f, 0.35f, 1f);
+    private static readonly Color PanelColor = new Color(0.07f, 0.06f, 0.12f, 0.82f);
+
+    // ===================================================
+    // АВТОЗАПУСК
+    // ===================================================
+
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
+    private static void Bootstrap()
+    {
+        if (FindFirstObjectByType<CardDeckManager>() == null)
+            return; // не ігрова сцена
+
+        new GameObject("HUD").AddComponent<HudController>();
+    }
+
+    private void Start()
+    {
+        deck = FindFirstObjectByType<CardDeckManager>();
+        energy = deck != null ? deck.energySystem : null;
+        timer = FindFirstObjectByType<MatchTimer>();
+        result = FindFirstObjectByType<GameResultManager>();
+        restart = FindFirstObjectByType<RestartManager>();
+        ai = FindFirstObjectByType<EnemyAIController>();
+        placement = FindFirstObjectByType<UnitPlacementController>();
+        spells = FindFirstObjectByType<SpellController>();
+
+        PickFont();
+        HideOldUi();
+        BuildCanvas();
+        BuildTopBar();
+        BuildCards();
+        BuildEnergyBar();
+        BuildResultPanel();
+        BuildBanner();
+        BuildBuildingBars();
+
+        ShowBanner("БІЙ!", 1.4f);
+    }
+
+    private void PickFont()
+    {
+        TMP_Text any = FindFirstObjectByType<TMP_Text>(FindObjectsInactive.Include);
+        font = any != null ? any.font : TMP_Settings.defaultFontAsset;
+    }
+
+    // Старий інтерфейс лишається на сцені (на ньому тримаються посилання
+    // в Inspector), але ми його не показуємо.
+    private void HideOldUi()
+    {
+        foreach (Canvas c in FindObjectsByType<Canvas>(FindObjectsInactive.Include, FindObjectsSortMode.None))
+        {
+            if (c.GetComponentInParent<HudController>() != null)
+                continue;
+            c.enabled = false;
+        }
+    }
+
+    // ===================================================
+    // ПОБУДОВА
+    // ===================================================
+
+    private void BuildCanvas()
+    {
+        Canvas canvas = gameObject.AddComponent<Canvas>();
+        canvas.renderMode = RenderMode.ScreenSpaceOverlay;
+        canvas.sortingOrder = 50;
+
+        CanvasScaler scaler = gameObject.AddComponent<CanvasScaler>();
+        scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
+        scaler.referenceResolution = new Vector2(1920f, 1080f);
+        scaler.matchWidthOrHeight = 0.6f;
+
+        gameObject.AddComponent<GraphicRaycaster>();
+        root = (RectTransform)transform;
+
+        if (FindFirstObjectByType<EventSystem>() == null)
+        {
+            GameObject es = new GameObject("EventSystem");
+            es.AddComponent<EventSystem>();
+            es.AddComponent<UnityEngine.InputSystem.UI.InputSystemUIInputModule>();
+        }
+    }
+
+    private void BuildTopBar()
+    {
+        // Таймер.
+        timerPanel = Panel(root, "Timer", new Vector2(0.5f, 1f), new Vector2(0f, -20f), new Vector2(230f, 84f), PanelColor);
+        timerText = Text(timerPanel.rectTransform, "04:00", 54, Color.white, TextAlignmentOptions.Center);
+        Stretch(timerText.rectTransform, 0f);
+
+        doubleEnergyLabel = Text(root, "×2 ЕНЕРГІЯ", 28, EnergyColor, TextAlignmentOptions.Center);
+        Place(doubleEnergyLabel.rectTransform, new Vector2(0.5f, 1f), new Vector2(0f, -122f), new Vector2(320f, 40f));
+        doubleEnergyLabel.gameObject.SetActive(false);
+
+        // Рахунок знищених башт ("корони").
+        Image left = Panel(root, "PlayerScore", new Vector2(0.5f, 1f), new Vector2(-230f, -30f), new Vector2(190f, 64f), PanelColor);
+        playerCrowns = Text(left.rectTransform, "Ви  0", 34, PlayerColor, TextAlignmentOptions.Center);
+        Stretch(playerCrowns.rectTransform, 0f);
+
+        Image right = Panel(root, "EnemyScore", new Vector2(0.5f, 1f), new Vector2(230f, -30f), new Vector2(190f, 64f), PanelColor);
+        enemyCrowns = Text(right.rectTransform, "0  AI", 34, EnemyColor, TextAlignmentOptions.Center);
+        Stretch(enemyCrowns.rectTransform, 0f);
+
+        // Що зараз думає AI (корисно для демонстрації).
+        aiLabel = Text(root, "", 20, new Color(1f, 0.75f, 0.7f, 0.85f), TextAlignmentOptions.TopRight);
+        Place(aiLabel.rectTransform, new Vector2(1f, 1f), new Vector2(-24f, -24f), new Vector2(560f, 60f));
+
+        hintText = Text(root, "", 26, new Color(1f, 1f, 1f, 0.9f), TextAlignmentOptions.Center);
+        Place(hintText.rectTransform, new Vector2(0.5f, 0f), new Vector2(0f, 300f), new Vector2(900f, 40f));
+    }
+
+    private void BuildCards()
+    {
+        float cardW = 150f, cardH = 196f, gap = 18f;
+        float totalW = cardW * 4 + gap * 3;
+
+        Image tray = Panel(root, "CardTray", new Vector2(0.5f, 0f), new Vector2(40f, 18f),
+            new Vector2(totalW + 230f, cardH + 86f), new Color(0.05f, 0.04f, 0.09f, 0.75f));
+        tray.rectTransform.pivot = new Vector2(0.5f, 0f);
+
+        // "Наступна" карта.
+        Image next = Panel(tray.rectTransform, "Next", new Vector2(0f, 1f), new Vector2(26f + 50f, -18f), new Vector2(100f, 128f),
+            new Color(0.18f, 0.16f, 0.26f, 1f));
+        next.rectTransform.pivot = new Vector2(0.5f, 1f);
+        TMP_Text nextLabel = Text(tray.rectTransform, "Далі", 20, new Color(1f, 1f, 1f, 0.6f), TextAlignmentOptions.Center);
+        Place(nextLabel.rectTransform, new Vector2(0f, 1f), new Vector2(76f, -158f), new Vector2(100f, 26f));
+
+        nextIcon = NewImage(next.rectTransform, "Icon", null, Color.white);
+        Place(nextIcon.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0f, 10f), new Vector2(70f, 70f));
+        nextTitle = Text(next.rectTransform, "", 16, Color.white, TextAlignmentOptions.Center);
+        Place(nextTitle.rectTransform, new Vector2(0.5f, 0f), new Vector2(0f, 16f), new Vector2(96f, 24f));
+
+        for (int i = 0; i < 4; i++)
+        {
+            CardView v = new CardView { slot = i };
+
+            float x = 180f + i * (cardW + gap) + cardW * 0.5f;
+            Image frame = Panel(tray.rectTransform, "Card" + i, new Vector2(0f, 1f), new Vector2(x, -14f), new Vector2(cardW, cardH),
+                new Color(0.2f, 0.25f, 0.45f));
+            frame.rectTransform.pivot = new Vector2(0.5f, 1f);
+            v.rect = frame.rectTransform;
+            v.frame = frame;
+            v.basePos = v.rect.anchoredPosition;
+
+            v.glow = NewImage(v.rect, "Glow", UiArt.RoundedRect(), new Color(1f, 0.9f, 0.4f, 0f));
+            v.glow.type = Image.Type.Sliced;
+            Stretch(v.glow.rectTransform, -7f);
+            v.glow.transform.SetAsFirstSibling();
+
+            Image shine = NewImage(v.rect, "Shine", UiArt.Gradient(), new Color(1f, 1f, 1f, 0.12f));
+            Stretch(shine.rectTransform, 4f);
+
+            v.icon = NewImage(v.rect, "Icon", null, Color.white);
+            Place(v.icon.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0f, 14f), new Vector2(104f, 104f));
+
+            v.title = Text(v.rect, "", 22, Color.white, TextAlignmentOptions.Center);
+            Place(v.title.rectTransform, new Vector2(0.5f, 0f), new Vector2(0f, 24f), new Vector2(cardW - 10f, 30f));
+            v.title.enableAutoSizing = true;
+            v.title.fontSizeMin = 14;
+            v.title.fontSizeMax = 22;
+
+            v.costGem = NewImage(v.rect, "CostGem", UiArt.Circle(), EnergyColor);
+            Place(v.costGem.rectTransform, new Vector2(0f, 1f), new Vector2(18f, -18f), new Vector2(46f, 46f));
+            v.cost = Text(v.costGem.rectTransform, "3", 30, Color.white, TextAlignmentOptions.Center);
+            Stretch(v.cost.rectTransform, 0f);
+
+            v.hotkey = Text(v.rect, (i + 1).ToString(), 18, new Color(1f, 1f, 1f, 0.45f), TextAlignmentOptions.TopRight);
+            Place(v.hotkey.rectTransform, new Vector2(1f, 1f), new Vector2(-12f, -8f), new Vector2(30f, 24f));
+
+            v.dim = NewImage(v.rect, "Dim", UiArt.RoundedRect(), new Color(0f, 0f, 0f, 0f));
+            v.dim.type = Image.Type.Sliced;
+            Stretch(v.dim.rectTransform, 0f);
+            v.dim.raycastTarget = false;
+
+            Button b = frame.gameObject.AddComponent<Button>();
+            b.transition = Selectable.Transition.None;
+            int slot = i;
+            b.onClick.AddListener(() => OnCardClicked(slot));
+
+            EventTrigger trigger = frame.gameObject.AddComponent<EventTrigger>();
+            AddTrigger(trigger, EventTriggerType.PointerEnter, () => v.hover = 1f);
+            AddTrigger(trigger, EventTriggerType.PointerExit, () => v.hover = 0f);
+
+            cardViews.Add(v);
+        }
+    }
+
+    private void BuildEnergyBar()
+    {
+        RectTransform tray = (RectTransform)root.Find("CardTray");
+        float width = 150f * 4 + 18f * 3;
+
+        Image bg = Panel(tray, "EnergyBar", new Vector2(0f, 0f), new Vector2(180f + width * 0.5f, 24f), new Vector2(width, 34f),
+            new Color(0.12f, 0.08f, 0.18f, 1f));
+
+        float cellW = (width - 8f) / 10f;
+        for (int i = 0; i < 10; i++)
+        {
+            Image cell = NewImage(bg.rectTransform, "Cell" + i, UiArt.RoundedRect(8), EnergyColor);
+            cell.type = Image.Type.Sliced;
+            RectTransform r = cell.rectTransform;
+            r.anchorMin = r.anchorMax = new Vector2(0f, 0.5f);
+            r.pivot = new Vector2(0f, 0.5f);
+            r.anchoredPosition = new Vector2(4f + i * cellW + 1.5f, 0f);
+            r.sizeDelta = new Vector2(cellW - 3f, 24f);
+            energyCells.Add(cell);
+        }
+
+        energyProgress = NewImage(bg.rectTransform, "Progress", UiArt.RoundedRect(8), new Color(EnergyColor.r, EnergyColor.g, EnergyColor.b, 0.35f));
+        energyProgress.type = Image.Type.Sliced;
+        RectTransform pr = energyProgress.rectTransform;
+        pr.anchorMin = pr.anchorMax = new Vector2(0f, 0.5f);
+        pr.pivot = new Vector2(0f, 0.5f);
+
+        Image gem = NewImage(tray, "EnergyGem", UiArt.Circle(), EnergyColor);
+        Place(gem.rectTransform, new Vector2(0f, 0f), new Vector2(140f, 41f), new Vector2(56f, 56f));
+        energyText = Text(gem.rectTransform, "5", 34, Color.white, TextAlignmentOptions.Center);
+        Stretch(energyText.rectTransform, 0f);
+    }
+
+    private void BuildResultPanel()
+    {
+        resultPanel = new GameObject("ResultPanel", typeof(RectTransform));
+        resultPanel.transform.SetParent(root, false);
+        Stretch((RectTransform)resultPanel.transform, 0f);
+        resultGroup = resultPanel.AddComponent<CanvasGroup>();
+
+        Image dim = NewImage(resultPanel.transform, "Dim", null, new Color(0f, 0f, 0f, 0.6f));
+        Stretch(dim.rectTransform, 0f);
+
+        Image box = Panel(resultPanel.transform, "Box", new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(720f, 440f),
+            new Color(0.08f, 0.07f, 0.14f, 0.95f));
+
+        resultTitle = Text(box.rectTransform, "ПЕРЕМОГА!", 96, Color.white, TextAlignmentOptions.Center);
+        Place(resultTitle.rectTransform, new Vector2(0.5f, 1f), new Vector2(0f, -100f), new Vector2(700f, 130f));
+        resultTitle.fontStyle = FontStyles.Bold;
+
+        resultDetails = Text(box.rectTransform, "", 30, new Color(1f, 1f, 1f, 0.85f), TextAlignmentOptions.Center);
+        Place(resultDetails.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0f, -10f), new Vector2(660f, 120f));
+
+        Image btn = Panel(box.rectTransform, "Restart", new Vector2(0.5f, 0f), new Vector2(0f, 70f), new Vector2(320f, 86f),
+            new Color(0.25f, 0.65f, 0.3f));
+        TMP_Text bt = Text(btn.rectTransform, "ГРАТИ ЗНОВУ", 36, Color.white, TextAlignmentOptions.Center);
+        Stretch(bt.rectTransform, 0f);
+        bt.fontStyle = FontStyles.Bold;
+
+        Button b = btn.gameObject.AddComponent<Button>();
+        ColorBlock cb = b.colors;
+        cb.highlightedColor = new Color(1.15f, 1.15f, 1.15f);
+        cb.pressedColor = new Color(0.8f, 0.8f, 0.8f);
+        b.colors = cb;
+        b.onClick.AddListener(() =>
+        {
+            GameAudio.Play(GameAudio.Sfx.UiClick);
+            if (restart != null) restart.RestartGame();
+        });
+
+        resultPanel.SetActive(false);
+    }
+
+    private void BuildBanner()
+    {
+        bannerText = Text(root, "", 120, Color.white, TextAlignmentOptions.Center);
+        Place(bannerText.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0f, 120f), new Vector2(1200f, 180f));
+        bannerText.fontStyle = FontStyles.Bold;
+        bannerText.outlineWidth = 0.2f;
+        bannerText.outlineColor = new Color32(20, 10, 40, 255);
+    }
+
+    // Смуги HP над баштами й фортецями (з числом HP).
+    private void BuildBuildingBars()
+    {
+        foreach (BuildingHealth b in FindObjectsByType<BuildingHealth>(FindObjectsSortMode.None))
+        {
+            BuildingTeam t = b.GetComponent<BuildingTeam>();
+            bool player = t == null || t.isPlayerBuilding;
+
+            Image bg = Panel(root, "HP_" + b.name, new Vector2(0f, 0f), Vector2.zero,
+                new Vector2(b.isMainCastle ? 170f : 130f, 26f), new Color(0.05f, 0.05f, 0.08f, 0.85f));
+            bg.transform.SetAsFirstSibling();
+
+            Image lag = NewImage(bg.rectTransform, "Lag", UiArt.RoundedRect(8), new Color(1f, 0.9f, 0.6f, 0.9f));
+            lag.type = Image.Type.Sliced;
+            Image fill = NewImage(bg.rectTransform, "Fill", UiArt.RoundedRect(8), player ? PlayerColor : EnemyColor);
+            fill.type = Image.Type.Sliced;
+
+            foreach (Image img in new[] { lag, fill })
+            {
+                RectTransform r = img.rectTransform;
+                r.anchorMin = new Vector2(0f, 0f);
+                r.anchorMax = new Vector2(1f, 1f);
+                r.pivot = new Vector2(0f, 0.5f);
+                r.offsetMin = new Vector2(3f, 3f);
+                r.offsetMax = new Vector2(-3f, -3f);
+            }
+
+            TMP_Text label = Text(bg.rectTransform, "", 18, Color.white, TextAlignmentOptions.Center);
+            Stretch(label.rectTransform, 0f);
+            label.outlineWidth = 0.25f;
+            label.outlineColor = new Color32(0, 0, 0, 255);
+
+            buildingBars[b] = new WorldBar { rect = bg.rectTransform, fill = fill, lag = lag, label = label, shown = 1f };
+        }
+    }
+
+    // ===================================================
+    // ОНОВЛЕННЯ
+    // ===================================================
+
+    private void Update()
+    {
+        HandleHotkeys();
+        UpdateTimer();
+        UpdateCards();
+        UpdateEnergy();
+        UpdateScore();
+        UpdateBuildingBars();
+        UpdateHint();
+        UpdateBanner();
+        UpdateResult();
+    }
+
+    private void HandleHotkeys()
+    {
+        if (Keyboard.current == null) return;
+
+        if (Keyboard.current.digit1Key.wasPressedThisFrame) OnCardClicked(0);
+        if (Keyboard.current.digit2Key.wasPressedThisFrame) OnCardClicked(1);
+        if (Keyboard.current.digit3Key.wasPressedThisFrame) OnCardClicked(2);
+        if (Keyboard.current.digit4Key.wasPressedThisFrame) OnCardClicked(3);
+
+        if (Keyboard.current.f1Key.wasPressedThisFrame && aiLabel != null)
+            aiLabel.enabled = !aiLabel.enabled;
+    }
+
+    private void UpdateTimer()
+    {
+        if (timer == null) return;
+
+        int total = Mathf.CeilToInt(Mathf.Max(0f, timer.timeRemaining));
+        timerText.text = $"{total / 60}:{total % 60:00}";
+
+        bool final = timer.timeRemaining <= 60f && timer.timeRemaining > 0f;
+        doubleEnergyLabel.gameObject.SetActive(final);
+
+        if (final)
+        {
+            float pulse = 0.5f + 0.5f * Mathf.Sin(Time.unscaledTime * 6f);
+            timerText.color = Color.Lerp(Color.white, new Color(1f, 0.4f, 0.35f), pulse);
+            doubleEnergyLabel.alpha = 0.6f + 0.4f * pulse;
+        }
+        else
+        {
+            timerText.color = Color.white;
+        }
+
+        if (!final && timer.timeRemaining <= 61f && timer.timeRemaining > 60f && bannerUntil < Time.unscaledTime)
+            ShowBanner("ОСТАННЯ ХВИЛИНА!", 1.6f);
+    }
+
+    private void UpdateCards()
+    {
+        if (deck == null) return;
+
+        for (int i = 0; i < cardViews.Count; i++)
+        {
+            CardView v = cardViews[i];
+            CardDeckManager.Card card = i < deck.cards.Count ? deck.cards[i] : null;
+
+            if (card != v.shown)
+            {
+                v.shown = card;
+                v.pop = 1f;
+                ApplyCardLook(v, card);
+            }
+
+            if (card == null) continue;
+
+            bool affordable = energy != null && energy.currentEnergy >= card.energyCost;
+            bool selected = deck.PendingCard == card;
+
+            v.dim.color = new Color(0f, 0f, 0f, affordable ? 0f : 0.5f);
+            v.cost.color = affordable ? Color.white : new Color(1f, 0.6f, 0.6f);
+            v.glow.color = new Color(1f, 0.85f, 0.35f, selected ? 0.9f : 0f);
+
+            v.pop = Mathf.MoveTowards(v.pop, 0f, Time.unscaledDeltaTime * 3f);
+            float lift = (selected ? 26f : 0f) + v.hover * 10f;
+            v.rect.anchoredPosition = Vector2.Lerp(v.rect.anchoredPosition, v.basePos + new Vector2(0f, lift), Time.unscaledDeltaTime * 14f);
+            float scale = 1f + v.hover * 0.04f + (selected ? 0.05f : 0f) - v.pop * 0.25f;
+            v.rect.localScale = Vector3.one * scale;
+        }
+
+        // Наступна карта в черзі.
+        int nextIndex = deck.availableCards;
+        if (nextIndex < deck.cards.Count)
+        {
+            CardDeckManager.Card next = deck.cards[nextIndex];
+            nextIcon.sprite = UiArt.GetIcon(IconFor(next));
+            nextTitle.text = DisplayName(next);
+        }
+    }
+
+    private void ApplyCardLook(CardView v, CardDeckManager.Card card)
+    {
+        if (card == null)
+        {
+            v.rect.gameObject.SetActive(false);
+            return;
+        }
+
+        v.rect.gameObject.SetActive(true);
+        UiArt.Icon icon = IconFor(card);
+        bool spell = icon == UiArt.Icon.Fireball || icon == UiArt.Icon.Healing;
+
+        v.icon.sprite = UiArt.GetIcon(icon);
+        v.title.text = DisplayName(card);
+        v.cost.text = card.energyCost.ToString();
+        v.frame.color = spell ? new Color(0.42f, 0.2f, 0.5f) : new Color(0.18f, 0.3f, 0.55f);
+    }
+
+    private void UpdateEnergy()
+    {
+        if (energy == null) return;
+
+        int whole = Mathf.FloorToInt(energy.currentEnergy);
+        energyText.text = whole.ToString();
+
+        for (int i = 0; i < energyCells.Count; i++)
+        {
+            bool full = i < whole;
+            Color c = full ? EnergyColor : new Color(0.25f, 0.15f, 0.32f);
+            if (full && i == whole - 1)
+                c = Color.Lerp(c, Color.white, 0.15f + 0.15f * Mathf.Sin(Time.unscaledTime * 5f));
+            energyCells[i].color = c;
+        }
+
+        // Заповнення наступної клітинки.
+        if (whole < energyCells.Count)
+        {
+            RectTransform cell = energyCells[whole].rectTransform;
+            RectTransform pr = energyProgress.rectTransform;
+            pr.gameObject.SetActive(true);
+            pr.anchoredPosition = cell.anchoredPosition;
+            pr.sizeDelta = new Vector2(cell.sizeDelta.x * energy.RegenProgress, cell.sizeDelta.y);
+        }
+        else
+        {
+            energyProgress.gameObject.SetActive(false);
+        }
+    }
+
+    private void UpdateScore()
+    {
+        if (result == null) return;
+
+        // Кількість знищених ворожих башт кожною стороною.
+        playerCrowns.text = "Ви:  " + result.DestroyedEnemyTowers;
+        enemyCrowns.text = result.DestroyedPlayerTowers + "  :AI";
+
+        if (ai != null && aiLabel.enabled)
+            aiLabel.text = "AI: " + ai.LastDecision;
+    }
+
+    private void UpdateBuildingBars()
+    {
+        Camera cam = Camera.main;
+        if (cam == null) return;
+
+        float scale = root.lossyScale.x > 0f ? root.lossyScale.x : 1f;
+
+        foreach (var pair in buildingBars)
+        {
+            BuildingHealth b = pair.Key;
+            WorldBar bar = pair.Value;
+
+            if (b == null || b.IsDestroyed)
+            {
+                if (bar.rect != null) bar.rect.gameObject.SetActive(false);
+                continue;
+            }
+
+            Bounds bounds = GetBounds(b.gameObject);
+            Vector3 top = new Vector3(bounds.center.x, bounds.max.y + 0.25f, bounds.center.z);
+            Vector3 screen = cam.WorldToScreenPoint(top);
+
+            bar.rect.gameObject.SetActive(screen.z > 0f);
+            bar.rect.position = new Vector3(screen.x, screen.y + 14f * scale, 0f);
+
+            float k = b.maxHealth > 0 ? (float)b.CurrentHealth / b.maxHealth : 0f;
+            bar.fill.rectTransform.anchorMax = new Vector2(k, 1f);
+
+            bar.shown = Mathf.MoveTowards(bar.shown, k, Time.unscaledDeltaTime * 0.5f);
+            if (bar.shown < k) bar.shown = k;
+            bar.lag.rectTransform.anchorMax = new Vector2(bar.shown, 1f);
+
+            bar.label.text = b.CurrentHealth.ToString();
+        }
+    }
+
+    private void UpdateHint()
+    {
+        if (deck != null && deck.PendingCard != null)
+        {
+            bool spell = spells != null && spells.IsTargeting;
+            hintText.text = spell
+                ? "Оберіть ціль заклинання  •  ПКМ / Esc — скасувати"
+                : "Оберіть місце на своїй половині  •  ПКМ / Esc — скасувати";
+        }
+        else
+        {
+            hintText.text = "";
+        }
+    }
+
+    private void UpdateBanner()
+    {
+        float left = bannerUntil - Time.unscaledTime;
+        if (left <= 0f)
+        {
+            bannerText.text = "";
+            return;
+        }
+
+        float a = Mathf.Clamp01(left / 0.4f);
+        bannerText.alpha = a;
+        float s = 1f + Mathf.Max(0f, left - (bannerUntil - Time.unscaledTime)) * 0f;
+        bannerText.rectTransform.localScale = Vector3.one * Mathf.Lerp(1.15f, 1f, Mathf.Clamp01((Time.unscaledTime - (bannerUntil - 1.5f)) * 4f)) * s;
+    }
+
+    private void ShowBanner(string text, float duration)
+    {
+        bannerText.text = text;
+        bannerUntil = Time.unscaledTime + duration;
+    }
+
+    private void UpdateResult()
+    {
+        if (result == null || !result.MatchEnded)
+            return;
+
+        if (!resultPanel.activeSelf)
+        {
+            resultPanel.SetActive(true);
+            resultShownAt = Time.unscaledTime;
+
+            string r = result.LastResult;
+            if (r == "VICTORY")
+            {
+                resultTitle.text = "ПЕРЕМОГА!";
+                resultTitle.color = new Color(1f, 0.85f, 0.3f);
+            }
+            else if (r == "DEFEAT")
+            {
+                resultTitle.text = "ПОРАЗКА";
+                resultTitle.color = EnemyColor;
+            }
+            else
+            {
+                resultTitle.text = "НІЧИЯ";
+                resultTitle.color = new Color(0.8f, 0.85f, 1f);
+            }
+
+            resultDetails.text =
+                "Знищено башт:  " + result.DestroyedEnemyTowers + " : " + result.DestroyedPlayerTowers +
+                "\n" + ReasonText();
+
+            if (placement != null) placement.CancelPlacement();
+            if (spells != null) spells.CancelSpell();
+        }
+
+        float t = Mathf.Clamp01((Time.unscaledTime - resultShownAt) / 0.35f);
+        resultGroup.alpha = t;
+        resultTitle.rectTransform.localScale = Vector3.one * Mathf.Lerp(1.6f, 1f, 1f - Mathf.Pow(1f - t, 3f));
+    }
+
+    private string ReasonText()
+    {
+        bool castleDown = result.playerCastle == null || result.playerCastle.IsDestroyed ||
+                          result.enemyCastle == null || result.enemyCastle.IsDestroyed;
+
+        if (castleDown)
+            return "Головну фортецю зруйновано";
+
+        if (result.DestroyedEnemyTowers != result.DestroyedPlayerTowers)
+            return "Час вийшов — більше знищених башт";
+
+        return "Час вийшов — порівняно сумарне HP споруд";
+    }
+
+    // ===================================================
+    // КАРТИ
+    // ===================================================
+
+    private void OnCardClicked(int slot)
+    {
+        if (deck == null || slot >= deck.cards.Count || (result != null && result.MatchEnded))
+            return;
+
+        CardDeckManager.Card card = deck.cards[slot];
+        if (card == null || card.button == null) return;
+
+        // Повторний клік по вибраній карті — скасування.
+        if (deck.PendingCard == card)
+        {
+            CancelPending();
+            return;
+        }
+
+        // Клік по іншій карті — замінюємо вибір.
+        if (deck.IsBusy)
+            CancelPending();
+
+        if (energy != null && energy.currentEnergy < card.energyCost)
+        {
+            GameAudio.Play(GameAudio.Sfx.Denied);
+            cardViews[slot].pop = 0.4f;
+            return;
+        }
+
+        GameAudio.Play(GameAudio.Sfx.UiClick);
+        card.button.onClick.Invoke();
+    }
+
+    private void CancelPending()
+    {
+        if (placement != null && placement.IsPlacing) placement.CancelPlacement();
+        if (spells != null && spells.IsTargeting) spells.CancelSpell();
+    }
+
+    private static UiArt.Icon IconFor(CardDeckManager.Card card)
+    {
+        string n = (card.cardName ?? "").ToLowerInvariant();
+        if (n.Contains("warrior") || n.Contains("воїн")) return UiArt.Icon.Warrior;
+        if (n.Contains("archer") || n.Contains("лучн")) return UiArt.Icon.Archer;
+        if (n.Contains("golem") || n.Contains("голем")) return UiArt.Icon.Golem;
+        if (n.Contains("drone") || n.Contains("дрон")) return UiArt.Icon.Drone;
+        if (n.Contains("fire") || n.Contains("вогн")) return UiArt.Icon.Fireball;
+        if (n.Contains("heal") || n.Contains("лікув")) return UiArt.Icon.Healing;
+        return UiArt.Icon.Unknown;
+    }
+
+    private static string DisplayName(CardDeckManager.Card card)
+    {
+        switch (IconFor(card))
+        {
+            case UiArt.Icon.Warrior: return "Воїн";
+            case UiArt.Icon.Archer: return "Лучник";
+            case UiArt.Icon.Golem: return "Голем";
+            case UiArt.Icon.Drone: return "Дрон";
+            case UiArt.Icon.Fireball: return "Вогняна куля";
+            case UiArt.Icon.Healing: return "Лікування";
+            default: return card.cardName;
+        }
+    }
+
+    // ===================================================
+    // ДОПОМІЖНІ МЕТОДИ ДЛЯ UI
+    // ===================================================
+
+    private Image Panel(Transform parent, string name, Vector2 anchor, Vector2 pos, Vector2 size, Color color)
+    {
+        Image img = NewImage(parent, name, UiArt.RoundedRect(), color);
+        img.type = Image.Type.Sliced;
+        Place(img.rectTransform, anchor, pos, size);
+        return img;
+    }
+
+    private static Image NewImage(Transform parent, string name, Sprite sprite, Color color)
+    {
+        GameObject go = new GameObject(name, typeof(RectTransform), typeof(Image));
+        go.transform.SetParent(parent, false);
+        Image img = go.GetComponent<Image>();
+        img.sprite = sprite;
+        img.color = color;
+        img.raycastTarget = false;
+        return img;
+    }
+
+    private TMP_Text Text(Transform parent, string text, float size, Color color, TextAlignmentOptions align)
+    {
+        GameObject go = new GameObject("Text", typeof(RectTransform));
+        go.transform.SetParent(parent, false);
+        TextMeshProUGUI t = go.AddComponent<TextMeshProUGUI>();
+        if (font != null) t.font = font;
+        t.text = text;
+        t.fontSize = size;
+        t.color = color;
+        t.alignment = align;
+        t.raycastTarget = false;
+        t.textWrappingMode = TextWrappingModes.NoWrap;
+        return t;
+    }
+
+    private static void Place(RectTransform r, Vector2 anchor, Vector2 pos, Vector2 size)
+    {
+        r.anchorMin = r.anchorMax = anchor;
+        r.pivot = new Vector2(0.5f, 0.5f);
+        if (anchor.y >= 1f) r.pivot = new Vector2(r.pivot.x, 1f);
+        r.anchoredPosition = pos;
+        r.sizeDelta = size;
+    }
+
+    private static void Stretch(RectTransform r, float inset)
+    {
+        r.anchorMin = Vector2.zero;
+        r.anchorMax = Vector2.one;
+        r.pivot = new Vector2(0.5f, 0.5f);
+        r.offsetMin = new Vector2(inset, inset);
+        r.offsetMax = new Vector2(-inset, -inset);
+    }
+
+    private static void AddTrigger(EventTrigger trigger, EventTriggerType type, System.Action action)
+    {
+        EventTrigger.Entry entry = new EventTrigger.Entry { eventID = type };
+        entry.callback.AddListener(_ => action());
+        trigger.triggers.Add(entry);
+    }
+
+    private static Bounds GetBounds(GameObject go)
+    {
+        Bounds b = new Bounds(go.transform.position, Vector3.one);
+        bool first = true;
+        foreach (Renderer r in go.GetComponentsInChildren<Renderer>())
+        {
+            if (r is ParticleSystemRenderer) continue;
+            if (first) { b = r.bounds; first = false; }
+            else b.Encapsulate(r.bounds);
+        }
+        return b;
+    }
+}

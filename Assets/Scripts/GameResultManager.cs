@@ -25,6 +25,13 @@ public class GameResultManager : MonoBehaviour
 
     private bool matchEnded;
 
+    public bool MatchEnded => matchEnded;
+    public string LastResult { get; private set; } = "";
+    public int DestroyedPlayerTowers => destroyedPlayerTowers;
+    public int DestroyedEnemyTowers => destroyedEnemyTowers;
+
+    public static event System.Action<string> OnMatchEnded;
+
     private void OnEnable()
     {
         BuildingHealth.OnBuildingDestroyed += HandleBuildingDestroyed;
@@ -220,6 +227,15 @@ public class GameResultManager : MonoBehaviour
         // Display result
         if (resultText != null)
             resultText.text = result;
+
+        // Звук результату та затихання музики.
+        GameAudio.Instance.StopMusic(0.8f);
+        GameAudio.Play(result == "VICTORY" ? GameAudio.Sfx.Victory
+            : result == "DEFEAT" ? GameAudio.Sfx.Defeat
+            : GameAudio.Sfx.Draw);
+
+        LastResult = result;
+        OnMatchEnded?.Invoke(result);
 
         // Freeze game
         Time.timeScale = 0f;

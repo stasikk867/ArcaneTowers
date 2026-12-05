@@ -1,11 +1,29 @@
+using System.Collections.Generic;
 using UnityEngine;
 
+// Комп'ютерний противник.
+// Грає за тими самими правилами, що й гравець:
+//  • колода з 6 карт: 4 у руці + 2 у черзі, використана карта йде в кінець;
+//  • витрачає власну енергію (EnemyEnergySystem);
+//  • ставить війська лише на своїй половині (точки появи біля доріг).
+//
+// Кожні reactionInterval секунд AI оцінює всі можливі дії з руки
+// (карта × дорога/точка) і виконує ту, що має найвищий score.
+// Якщо жодна дія не варта енергії — чекає і накопичує її.
 public class EnemyAIController : MonoBehaviour
 {
+    public enum CardKind
+    {
+        Unit,
+        Fireball,
+        Healing
+    }
+
     [System.Serializable]
     public class EnemyCard
     {
         public string cardName;
+        public CardKind kind = CardKind.Unit;
         public GameObject prefab;
         public int energyCost;
     }
@@ -19,425 +37,605 @@ public class EnemyAIController : MonoBehaviour
     public Transform leftSpawnPoint;
     public Transform rightSpawnPoint;
 
-    [Header("Enemy Cards")]
+    [Header("Enemy Deck (6 cards; spells are added automatically)")]
     public EnemyCard[] cards = new EnemyCard[4];
+    public int handSize = 4;
 
     [Header("AI Settings")]
+    [Tooltip("Як часто AI переоцінює ситуацію (с).")]
+    public float reactionInterval = 1f;
+    [Tooltip("Максимальна пауза між атакувальними ходами, якщо енергії вдосталь (с).")]
     public float decisionInterval = 3f;
-    public int availableEnergyReserve = 1;
+    [Tooltip("Мінімальний score, за якого дія взагалі виконується.")]
+    public float minimumScore = 1f;
 
     [Header("Spell Settings")]
-    public float spellCheckRadius = 3f;
     public int minimumFireballTargets = 2;
-    public int minimumHealingTargets = 1;
+    public int minimumHealingMissingHp = 250;
 
-    [Header("Strategy")]
-    public float laneCheckRadius = 3f;
+    [Header("Defense")]
+    [Tooltip("Ворог ближче за цю відстань до нашої будівлі = загроза.")]
+    public float threatRadius = 4.5f;
 
-    private float nextDecisionTime;
+    // Поля нижче залишені для сумісності зі старими налаштуваннями сцени.
+    [HideInInspector] public int availableEnergyReserve = 1;
+    [HideInInspector] public float spellCheckRadius = 3f;
+    [HideInInspector] public int minimumHealingTargets = 1;
+    [HideInInspector] public float laneCheckRadius = 3f;
+
+    public string LastDecision { get; private set; } = "";
+
+    private readonly List<EnemyCard> deck = new List<EnemyCard>();
+    private float nextReactionTime;
+    private float lastPlayTime;
     private bool isMatchFinished;
+
+    // Знімок поля на момент рішення (щоб не шукати об'єкти багато разів).
+    private readonly List<UnitTeam> playerUnits = new List<UnitTeam>();
+    private readonly List<UnitTeam> aiUnits = new List<UnitTeam>();
+    private readonly List<BuildingHealth> aiBuildings = new List<BuildingHealth>();
+    private readonly List<BuildingHealth> playerBuildings = new List<BuildingHealth>();
+
+    private struct Plan
+    {
+        public EnemyCard card;
+        public Vector3 position;
+        public Transform spawnPoint;
+        public float score;
+        public string reason;
+    }
+
+    // ===================================================
+    // СТАРТ
+    // ===================================================
+
+    private void Start()
+    {
+        BuildDeck();
+        lastPlayTime = Time.time;
+        nextReactionTime = Time.time + 2f; // невелика пауза на початку
+    }
+
+    private void BuildDeck()
+    {
+        deck.Clear();
+
+        bool hasFireball = false;
+        bool hasHealing = false;
+
+        foreach (EnemyCard card in cards)
+        {
+            if (card == null)
+                continue;
+
+            if (card.kind == CardKind.Unit && card.prefab == null)
+                continue;
+
+            if (card.kind == CardKind.Fireball) hasFireball = true;
+            if (card.kind == CardKind.Healing) hasHealing = true;
+
+            deck.Add(card);
+        }
+
+        // Якщо в Inspector задано лише війська — додаємо заклинання,
+        // щоб колода AI, як і в гравця, складалася з 6 карт.
+        if (spellController != null)
+        {
+            if (!hasFireball)
+                deck.Add(new EnemyCard
+                {
+                    cardName = "Fireball",
+                    kind = CardKind.Fireball,
+                    energyCost = spellController.fireballCost
+                });
+
+            if (!hasHealing)
+                deck.Add(new EnemyCard
+                {
+                    cardName = "Healing",
+                    kind = CardKind.Healing,
+                    energyCost = spellController.healingCost
+                });
+        }
+
+        // Перемішуємо, щоб кожен матч починався по-різному.
+        for (int i = deck.Count - 1; i > 0; i--)
+        {
+            int j = Random.Range(0, i + 1);
+            (deck[i], deck[j]) = (deck[j], deck[i]);
+        }
+    }
+
+    // ===================================================
+    // ЦИКЛ РІШЕНЬ
+    // ===================================================
 
     private void Update()
     {
         if (isMatchFinished)
             return;
 
-        if (matchTimer != null &&
-            matchTimer.timeRemaining <= 0f)
+        if (matchTimer != null && matchTimer.timeRemaining <= 0f)
         {
             StopAI();
             return;
         }
 
-        if (Time.time < nextDecisionTime)
+        if (Time.time < nextReactionTime)
             return;
 
-        nextDecisionTime = Time.time + decisionInterval;
+        nextReactionTime = Time.time + reactionInterval * Random.Range(0.8f, 1.2f);
 
         MakeDecision();
     }
 
     private void MakeDecision()
     {
-        if (enemyEnergy == null ||
-            leftSpawnPoint == null ||
-            rightSpawnPoint == null)
+        if (enemyEnergy == null || leftSpawnPoint == null || rightSpawnPoint == null)
             return;
 
-        // 1. Спочатку перевіряємо Fireball
-        if (TryUseFireball())
-            return;
+        ScanField();
 
-        // 2. Потім Healing
-        if (TryUseHealing())
-            return;
+        Plan best = new Plan { score = 0f };
+        int count = Mathf.Min(handSize, deck.Count);
 
-        // 3. Якщо заклинання не потрібні — розміщуємо юніта
-        PlayUnitCard();
+        for (int i = 0; i < count; i++)
+        {
+            Plan plan = EvaluateCard(deck[i]);
+
+            if (plan.card != null && plan.score > best.score)
+                best = plan;
+        }
+
+        if (best.card == null || best.score < minimumScore)
+        {
+            LastDecision = "Чекаю, накопичую енергію (" +
+                Mathf.FloorToInt(enemyEnergy.currentEnergy) + ")";
+            return;
+        }
+
+        // Не вистачає енергії на найкращу дію — чекаємо її, а не
+        // витрачаємо на щось гірше (накопичення для сильних карт).
+        if (enemyEnergy.currentEnergy < best.card.energyCost)
+        {
+            LastDecision = "Збираю енергію на " + best.card.cardName;
+            return;
+        }
+
+        if (Execute(best))
+        {
+            CycleCard(best.card);
+            lastPlayTime = Time.time;
+            LastDecision = best.card.cardName + " — " + best.reason +
+                " (score " + best.score.ToString("0.0") + ")";
+            Debug.Log("AI: " + LastDecision);
+        }
     }
 
-    // =========================================
-    // UNIT CARDS
-    // =========================================
-
-    private void PlayUnitCard()
+    private void CycleCard(EnemyCard card)
     {
-        EnemyCard[] affordableCards =
-            System.Array.FindAll(
-                cards,
-                card =>
-                    card != null &&
-                    card.prefab != null &&
-                    enemyEnergy.currentEnergy >=
-                    card.energyCost + availableEnergyReserve
-            );
+        if (deck.Remove(card))
+            deck.Add(card);
+    }
 
-        if (affordableCards.Length == 0)
-            return;
+    // ===================================================
+    // ОЦІНКА ДІЙ
+    // ===================================================
 
-        EnemyCard selectedCard =
-            SelectCard(affordableCards);
+    private Plan EvaluateCard(EnemyCard card)
+    {
+        switch (card.kind)
+        {
+            case CardKind.Fireball: return EvaluateFireball(card);
+            case CardKind.Healing: return EvaluateHealing(card);
+            default: return EvaluateUnit(card);
+        }
+    }
 
-        if (selectedCard == null)
-            return;
+    private Plan EvaluateUnit(EnemyCard card)
+    {
+        UnitCombat combat = card.prefab.GetComponent<UnitCombat>();
+        UnitTeam team = card.prefab.GetComponent<UnitTeam>();
+        UnitHealth health = card.prefab.GetComponent<UnitHealth>();
 
-        Transform spawnPoint =
-            SelectLane();
+        bool buildingsOnly = combat != null && combat.attacksBuildingsOnly;
+        bool hitsAir = combat != null && combat.attacksAir;
+        bool hitsGround = combat != null && combat.attacksGround;
+        bool flying = team != null && team.isFlying;
+        int hp = health != null ? health.maxHealth : 300;
 
-        if (spawnPoint == null)
-            return;
+        Plan best = new Plan { card = null, score = 0f };
 
-        if (!enemyEnergy.SpendEnergy(selectedCard.energyCost))
-            return;
+        foreach (Transform spawn in new[] { leftSpawnPoint, rightSpawnPoint })
+        {
+            float laneX = spawn.position.x;
+            float score = 0f;
+            string reason;
+
+            float threat = LaneThreat(laneX, out bool airThreat, out bool golemThreat);
+
+            if (threat > 0f)
+            {
+                // ЗАХИСТ: ворог підійшов до нашої будівлі.
+                if (buildingsOnly)
+                {
+                    score = 0.5f; // голем не захищає
+                    reason = "контратака під час загрози";
+                }
+                else
+                {
+                    score = 3f + threat * 0.01f;
+
+                    if (airThreat && hitsAir) score += 3f;       // проти дрона — лучник
+                    if (airThreat && !hitsAir) score -= 2f;
+                    if (golemThreat && hitsGround) score += 2f;  // голем не б'є юнітів
+                    if (!airThreat && hitsGround) score += 1f;
+
+                    reason = "захист дороги " + LaneName(spawn);
+                }
+            }
+            else
+            {
+                // АТАКА: тиснемо на слабшу ворожу башту.
+                float weakness = LaneWeakness(laneX);  // 0..1, де 1 = башта майже знищена
+                int alliesOnLane = CountUnits(aiUnits, laneX);
+
+                score = 1f + weakness * 2f;
+
+                if (buildingsOnly)
+                {
+                    // Голем — головна ударна сила. Найкраще, коли
+                    // енергії вистачить ще й на підтримку.
+                    score += 1.5f;
+                    if (enemyEnergy.currentEnergy >= enemyEnergy.maxEnergy - 1f)
+                        score += 1.5f;
+                }
+
+                // Підтримка вже атакуючих військ (лучник за големом тощо).
+                if (alliesOnLane > 0 && !buildingsOnly)
+                    score += 1f;
+
+                if (flying)
+                    score += 0.5f; // дрон обходить наземних захисників
+
+                // Немає загроз — не поспішаємо, поки енергія не наближається до максимуму.
+                bool energyNearlyFull = enemyEnergy.currentEnergy >= enemyEnergy.maxEnergy - 1f;
+                bool waitedLongEnough = Time.time - lastPlayTime >= decisionInterval;
+
+                if (!energyNearlyFull && !waitedLongEnough)
+                    score *= 0.4f;
+
+                reason = "атака на слабшу башту (" + LaneName(spawn) + ")";
+            }
+
+            // Остання хвилина — грати агресивніше.
+            if (IsFinalMinute())
+                score += 0.5f;
+
+            // Невеликий випадковий шум, щоб AI не був передбачуваним.
+            score += Random.Range(0f, 0.3f);
+
+            // Дешевші карти трохи вигідніші за однакової користі.
+            score += (5 - card.energyCost) * 0.1f;
+            score += hp * 0.0002f;
+
+            if (score > best.score)
+            {
+                best = new Plan
+                {
+                    card = card,
+                    spawnPoint = spawn,
+                    position = spawn.position,
+                    score = score,
+                    reason = reason
+                };
+            }
+        }
+
+        return best;
+    }
+
+    private Plan EvaluateFireball(EnemyCard card)
+    {
+        Plan best = new Plan { card = null, score = 0f };
+
+        if (spellController == null)
+            return best;
+
+        float radius = spellController.fireballRadius;
+        int damage = spellController.fireballDamage;
+
+        // Кандидати — позиції ворожих юнітів і центри їхніх пар.
+        List<Vector3> candidates = new List<Vector3>();
+
+        for (int i = 0; i < playerUnits.Count; i++)
+        {
+            candidates.Add(playerUnits[i].transform.position);
+
+            for (int j = i + 1; j < playerUnits.Count; j++)
+                candidates.Add((playerUnits[i].transform.position +
+                                playerUnits[j].transform.position) * 0.5f);
+        }
+
+        foreach (Vector3 point in candidates)
+        {
+            int targets = 0;
+            float value = 0f;
+
+            foreach (UnitTeam unit in playerUnits)
+            {
+                if (!InRadius(unit.transform.position, point, radius))
+                    continue;
+
+                UnitHealth h = unit.GetComponent<UnitHealth>();
+                if (h == null) continue;
+
+                targets++;
+                // Наскільки вигідно: вбиті юніти цінуються вище.
+                value += Mathf.Min(damage, h.CurrentHealth) / 100f;
+                if (h.CurrentHealth <= damage) value += 1f;
+            }
+
+            foreach (BuildingHealth b in playerBuildings)
+                if (InRadius(b.transform.position, point, radius))
+                    value += 1f;
+
+            if (targets < minimumFireballTargets)
+                continue;
+
+            float score = value + (IsFinalMinute() ? 0.5f : 0f);
+
+            if (score > best.score)
+                best = new Plan
+                {
+                    card = card,
+                    position = point,
+                    score = score,
+                    reason = "Fireball по групі з " + targets + " юнітів"
+                };
+        }
+
+        return best;
+    }
+
+    private Plan EvaluateHealing(EnemyCard card)
+    {
+        Plan best = new Plan { card = null, score = 0f };
+
+        if (spellController == null)
+            return best;
+
+        float radius = spellController.healingRadius;
+        int amount = spellController.healingAmount;
+
+        foreach (UnitTeam center in aiUnits)
+        {
+            int missingTotal = 0;
+            int wounded = 0;
+
+            foreach (UnitTeam unit in aiUnits)
+            {
+                if (!InRadius(unit.transform.position, center.transform.position, radius))
+                    continue;
+
+                UnitHealth h = unit.GetComponent<UnitHealth>();
+                if (h == null) continue;
+
+                int missing = h.maxHealth - h.CurrentHealth;
+                if (missing <= 0) continue;
+
+                missingTotal += Mathf.Min(missing, amount);
+                wounded++;
+            }
+
+            // Лікуємо лише тоді, коли це справді варте 3 енергії
+            // і поруч є вороги (юніти в бою).
+            if (missingTotal < minimumHealingMissingHp)
+                continue;
+
+            if (!AnyEnemyNear(center.transform.position, 4f))
+                continue;
+
+            float score = missingTotal / 100f + wounded * 0.5f;
+
+            if (score > best.score)
+                best = new Plan
+                {
+                    card = card,
+                    position = center.transform.position,
+                    score = score,
+                    reason = "лікування " + wounded + " поранених"
+                };
+        }
+
+        return best;
+    }
+
+    // ===================================================
+    // ВИКОНАННЯ
+    // ===================================================
+
+    private bool Execute(Plan plan)
+    {
+        switch (plan.card.kind)
+        {
+            case CardKind.Fireball:
+                return spellController.CastFireballForTeam(plan.position, false, enemyEnergy);
+
+            case CardKind.Healing:
+                return spellController.CastHealingForTeam(plan.position, false, enemyEnergy);
+
+            default:
+                return SpawnUnit(plan.card, plan.spawnPoint);
+        }
+    }
+
+    private bool SpawnUnit(EnemyCard card, Transform spawnPoint)
+    {
+        if (!enemyEnergy.SpendEnergy(card.energyCost))
+            return false;
+
+        // Невеликий розкид, щоб юніти не з'являлися в одній точці.
+        Vector3 offset = new Vector3(Random.Range(-0.3f, 0.3f), 0f, Random.Range(-0.2f, 0.2f));
 
         GameObject spawnedUnit = Instantiate(
-            selectedCard.prefab,
-            spawnPoint.position,
-            spawnPoint.rotation
+            card.prefab,
+            spawnPoint.position + offset,
+            Quaternion.LookRotation(Vector3.back)
         );
 
-        UnitTeam team =
-            spawnedUnit.GetComponent<UnitTeam>();
+        UnitTeam team = spawnedUnit.GetComponent<UnitTeam>();
 
         if (team != null)
             team.isPlayerUnit = false;
 
-        Debug.Log(
-            "AI deployed: " +
-            selectedCard.cardName +
-            " | Lane: " +
-            (spawnPoint == leftSpawnPoint ? "Left" : "Right")
-        );
+        return true;
     }
 
-    private EnemyCard SelectCard(EnemyCard[] affordableCards)
-    {
-        // Спочатку намагаємося вибирати карту,
-        // якої ще немає на полі.
+    // ===================================================
+    // АНАЛІЗ ПОЛЯ
+    // ===================================================
 
-        foreach (EnemyCard card in affordableCards)
+    private void ScanField()
+    {
+        playerUnits.Clear();
+        aiUnits.Clear();
+        aiBuildings.Clear();
+        playerBuildings.Clear();
+
+        foreach (UnitTeam unit in FindObjectsByType<UnitTeam>(FindObjectsSortMode.None))
         {
-            if (card.cardName.ToLower().Contains("golem") &&
-                !HasUnitOnField("Golem", false))
-            {
-                return card;
-            }
+            UnitHealth h = unit.GetComponent<UnitHealth>();
+            if (h == null || h.IsDestroyed) continue;
+
+            if (unit.isPlayerUnit) playerUnits.Add(unit);
+            else aiUnits.Add(unit);
         }
 
-        // Якщо немає Golem — випадковий доступний юніт.
-        return affordableCards[
-            Random.Range(0, affordableCards.Length)
-        ];
+        foreach (BuildingHealth b in FindObjectsByType<BuildingHealth>(FindObjectsSortMode.None))
+        {
+            if (b.IsDestroyed) continue;
+
+            BuildingTeam t = b.GetComponent<BuildingTeam>();
+            if (t == null) continue;
+
+            if (t.isPlayerBuilding) playerBuildings.Add(b);
+            else aiBuildings.Add(b);
+        }
     }
 
-    private bool HasUnitOnField(
-        string unitName,
-        bool playerTeam)
+    // Сумарне HP ворожих юнітів, що загрожують нашим будівлям на цій дорозі.
+    private float LaneThreat(float laneX, out bool air, out bool golem)
     {
-        UnitTeam[] units =
-            FindObjectsByType<UnitTeam>(
-                FindObjectsSortMode.None
-            );
+        air = false;
+        golem = false;
+        float threat = 0f;
 
-        foreach (UnitTeam unit in units)
+        foreach (UnitTeam unit in playerUnits)
         {
-            if (unit == null ||
-                unit.isPlayerUnit != playerTeam)
+            if (!IsOnLane(unit.transform.position, laneX))
                 continue;
 
-            if (unit.name.ToLower().Contains(
-                unitName.ToLower()))
-                return true;
+            bool near = false;
+            foreach (BuildingHealth b in aiBuildings)
+            {
+                if (Flat(unit.transform.position, b.transform.position) <= threatRadius)
+                {
+                    near = true;
+                    break;
+                }
+            }
+
+            if (!near) continue;
+
+            UnitHealth h = unit.GetComponent<UnitHealth>();
+            threat += h != null ? h.CurrentHealth : 100;
+
+            if (unit.isFlying) air = true;
+
+            UnitCombat c = unit.GetComponent<UnitCombat>();
+            if (c != null && c.attacksBuildingsOnly) golem = true;
         }
 
+        return threat;
+    }
+
+    // 0..1 — наскільки ослаблена ворожа (гравця) башта на дорозі.
+    // Якщо башту вже знищено — дорога відкрита до фортеці.
+    private float LaneWeakness(float laneX)
+    {
+        BuildingHealth tower = null;
+
+        foreach (BuildingHealth b in playerBuildings)
+        {
+            if (b.isMainCastle) continue;
+            if (Mathf.Abs(b.transform.position.x - laneX) < 1.5f)
+                tower = b;
+        }
+
+        if (tower == null)
+            return 1f;
+
+        return 1f - (float)tower.CurrentHealth / tower.maxHealth;
+    }
+
+    private int CountUnits(List<UnitTeam> units, float laneX)
+    {
+        int count = 0;
+        foreach (UnitTeam u in units)
+            if (IsOnLane(u.transform.position, laneX)) count++;
+        return count;
+    }
+
+    private bool AnyEnemyNear(Vector3 position, float radius)
+    {
+        foreach (UnitTeam u in playerUnits)
+            if (Flat(u.transform.position, position) <= radius) return true;
         return false;
     }
 
-    // =========================================
-    // LANE SELECTION
-    // =========================================
-
-    private Transform SelectLane()
+    private bool IsOnLane(Vector3 position, float laneX)
     {
-        int leftDefenders =
-            CountPlayerUnitsNearLane(leftSpawnPoint);
+        float other = Mathf.Approximately(laneX, leftSpawnPoint.position.x)
+            ? rightSpawnPoint.position.x
+            : leftSpawnPoint.position.x;
 
-        int rightDefenders =
-            CountPlayerUnitsNearLane(rightSpawnPoint);
-
-        if (leftDefenders < rightDefenders)
-            return leftSpawnPoint;
-
-        if (rightDefenders < leftDefenders)
-            return rightSpawnPoint;
-
-        // Якщо дороги приблизно однаково захищені —
-        // вибираємо випадково.
-        return Random.Range(0, 2) == 0
-            ? leftSpawnPoint
-            : rightSpawnPoint;
+        return Mathf.Abs(position.x - laneX) <= Mathf.Abs(position.x - other);
     }
 
-    private int CountPlayerUnitsNearLane(
-        Transform spawnPoint)
+    private string LaneName(Transform spawn)
     {
-        if (spawnPoint == null)
-            return 0;
-
-        UnitTeam[] units =
-            FindObjectsByType<UnitTeam>(
-                FindObjectsSortMode.None
-            );
-
-        int count = 0;
-
-        foreach (UnitTeam unit in units)
-        {
-            if (unit == null || !unit.isPlayerUnit)
-                continue;
-
-            float distance = Vector3.Distance(
-                unit.transform.position,
-                spawnPoint.position
-            );
-
-            if (distance <= laneCheckRadius)
-                count++;
-        }
-
-        return count;
+        return spawn == leftSpawnPoint ? "ліва" : "права";
     }
 
-    // =========================================
-    // FIREBALL
-    // =========================================
-
-    private bool TryUseFireball()
+    private bool IsFinalMinute()
     {
-        if (spellController == null ||
-            enemyEnergy == null ||
-            enemyEnergy.currentEnergy <
-            spellController.fireballCost)
-            return false;
-
-        UnitTeam[] units =
-            FindObjectsByType<UnitTeam>(
-                FindObjectsSortMode.None
-            );
-
-        Vector3 bestPosition = Vector3.zero;
-        int bestCount = 0;
-
-        foreach (UnitTeam unit in units)
-        {
-            if (unit == null || !unit.isPlayerUnit)
-                continue;
-
-            int count = CountPlayerUnitsAround(
-                unit.transform.position
-            );
-
-            if (count > bestCount)
-            {
-                bestCount = count;
-                bestPosition = unit.transform.position;
-            }
-        }
-
-        if (bestCount < minimumFireballTargets)
-            return false;
-
-        bool success =
-            spellController.CastFireballForTeam(
-                bestPosition,
-                false,
-                enemyEnergy
-            );
-
-        if (success)
-        {
-            Debug.Log(
-                "AI used Fireball against " +
-                bestCount +
-                " player units!"
-            );
-        }
-
-        return success;
+        return matchTimer != null && matchTimer.timeRemaining <= 60f;
     }
 
-    private int CountPlayerUnitsAround(
-        Vector3 position)
+    private static bool InRadius(Vector3 a, Vector3 b, float radius)
     {
-        UnitTeam[] units =
-            FindObjectsByType<UnitTeam>(
-                FindObjectsSortMode.None
-            );
-
-        int count = 0;
-
-        foreach (UnitTeam unit in units)
-        {
-            if (unit == null || !unit.isPlayerUnit)
-                continue;
-
-            float distance = Vector3.Distance(
-                unit.transform.position,
-                position
-            );
-
-            if (distance <= spellCheckRadius)
-                count++;
-        }
-
-        return count;
+        return Flat(a, b) <= radius;
     }
 
-    // =========================================
-    // HEALING
-    // =========================================
-
-    private bool TryUseHealing()
+    private static float Flat(Vector3 a, Vector3 b)
     {
-        if (spellController == null ||
-            enemyEnergy == null ||
-            enemyEnergy.currentEnergy <
-            spellController.healingCost)
-            return false;
-
-        UnitTeam[] units =
-            FindObjectsByType<UnitTeam>(
-                FindObjectsSortMode.None
-            );
-
-        Vector3 bestPosition = Vector3.zero;
-        float bestScore = 0f;
-
-        foreach (UnitTeam unit in units)
-        {
-            if (unit == null || unit.isPlayerUnit)
-                continue;
-
-            UnitHealth health =
-                unit.GetComponent<UnitHealth>();
-
-            if (health == null ||
-                health.IsDestroyed ||
-                health.CurrentHealth >= health.maxHealth)
-                continue;
-
-            float score =
-                CalculateHealingScore(
-                    unit.transform.position
-                );
-
-            if (score > bestScore)
-            {
-                bestScore = score;
-                bestPosition = unit.transform.position;
-            }
-        }
-
-        if (bestScore <= 0f)
-            return false;
-
-        bool success =
-            spellController.CastHealingForTeam(
-                bestPosition,
-                false,
-                enemyEnergy
-            );
-
-        if (success)
-        {
-            Debug.Log(
-                "AI used Healing! Score: " +
-                bestScore
-            );
-        }
-
-        return success;
+        a.y = 0f;
+        b.y = 0f;
+        return Vector3.Distance(a, b);
     }
 
-    private float CalculateHealingScore(
-        Vector3 position)
-    {
-        UnitTeam[] units =
-            FindObjectsByType<UnitTeam>(
-                FindObjectsSortMode.None
-            );
-
-        float score = 0f;
-        int damagedCount = 0;
-
-        foreach (UnitTeam unit in units)
-        {
-            if (unit == null || unit.isPlayerUnit)
-                continue;
-
-            UnitHealth health =
-                unit.GetComponent<UnitHealth>();
-
-            if (health == null ||
-                health.IsDestroyed ||
-                health.CurrentHealth >= health.maxHealth)
-                continue;
-
-            float distance = Vector3.Distance(
-                unit.transform.position,
-                position
-            );
-
-            if (distance > spellCheckRadius)
-                continue;
-
-            float missingHealth =
-                health.maxHealth -
-                health.CurrentHealth;
-
-            float missingPercent =
-                missingHealth /
-                health.maxHealth;
-
-            score += missingPercent;
-            damagedCount++;
-        }
-
-        // Перевага лікуванню групи юнітів.
-        if (damagedCount >= minimumHealingTargets)
-            score += damagedCount * 0.5f;
-
-        return score;
-    }
-
-    // =========================================
-    // MATCH END
-    // =========================================
+    // ===================================================
+    // КІНЕЦЬ МАТЧУ
+    // ===================================================
 
     public void StopAI()
     {
-        isMatchFinished = true;
+        if (isMatchFinished)
+            return;
 
+        isMatchFinished = true;
+        LastDecision = "Матч завершено";
         Debug.Log("Enemy AI stopped.");
     }
 }

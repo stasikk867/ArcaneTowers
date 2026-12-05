@@ -32,6 +32,11 @@ public class SpellController : MonoBehaviour
     private Action onSuccessfulCast;
     private Action onCancelled;
 
+    // Коло зони ураження під курсором під час вибору цілі.
+    private readonly TargetIndicator indicator = new TargetIndicator();
+
+    public bool IsTargeting => selectedSpell != SpellType.None;
+
     private void Start()
     {
         if (mainCamera == null)
@@ -41,7 +46,12 @@ public class SpellController : MonoBehaviour
     private void Update()
     {
         if (selectedSpell == SpellType.None)
+        {
+            indicator.Hide();
             return;
+        }
+
+        UpdateIndicator();
 
         if (Keyboard.current != null &&
             Keyboard.current.escapeKey.wasPressedThisFrame)
@@ -59,6 +69,28 @@ public class SpellController : MonoBehaviour
             return;
 
         CastAtCursor();
+    }
+
+    private void UpdateIndicator()
+    {
+        if (mainCamera == null || Mouse.current == null)
+            return;
+
+        Ray ray = mainCamera.ScreenPointToRay(Mouse.current.position.ReadValue());
+
+        if (Physics.Raycast(ray, out RaycastHit hit, 200f))
+        {
+            bool fire = selectedSpell == SpellType.Fireball;
+            indicator.Show(
+                hit.point,
+                fire ? fireballRadius : healingRadius,
+                fire ? new Color(1f, 0.45f, 0.15f, 0.9f) : new Color(0.45f, 1f, 0.45f, 0.9f),
+                VfxLibrary.RuneCircle);
+        }
+        else
+        {
+            indicator.Hide();
+        }
     }
 
     public void BeginCardSpell(
@@ -106,6 +138,7 @@ public class SpellController : MonoBehaviour
             return;
 
         selectedSpell = SpellType.None;
+        indicator.Hide();
 
         Action callback = onCancelled;
 
@@ -162,6 +195,8 @@ public class SpellController : MonoBehaviour
             ApplyHealing(position, true);
 
         selectedSpell = SpellType.None;
+        indicator.Hide();
+        GameAudio.Play(GameAudio.Sfx.CardPlay);
 
         Action callback = onSuccessfulCast;
 
@@ -216,7 +251,16 @@ public class SpellController : MonoBehaviour
         return Vector2.Distance(a, b) <= radius;
     }
 
+    // Fireball: спершу падає метеор, шкода — у момент вибуху.
     private void ApplyFireball(
+        Vector3 position,
+        bool casterIsPlayer)
+    {
+        SpellVfx.Fireball(position, fireballRadius, casterIsPlayer,
+            () => DealFireballDamage(position, casterIsPlayer));
+    }
+
+    private void DealFireballDamage(
         Vector3 position,
         bool casterIsPlayer)
     {
@@ -283,6 +327,8 @@ public class SpellController : MonoBehaviour
         Vector3 position,
         bool casterIsPlayer)
     {
+        SpellVfx.Healing(position, healingRadius);
+
         int healed = 0;
 
         UnitTeam[] units =

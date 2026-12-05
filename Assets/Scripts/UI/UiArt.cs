@@ -1,0 +1,261 @@
+using System.Collections.Generic;
+using UnityEngine;
+
+// Процедурна графіка для інтерфейсу: заокруглені панелі та іконки карт.
+// Малюється кодом через signed distance functions — без зовнішніх файлів.
+public static class UiArt
+{
+    private static readonly Dictionary<string, Sprite> cache = new Dictionary<string, Sprite>();
+
+    // Заокруглений прямокутник для 9-slice (Image.Type.Sliced).
+    public static Sprite RoundedRect(int radius = 24)
+    {
+        string key = "rr" + radius;
+        if (cache.TryGetValue(key, out Sprite s)) return s;
+
+        int size = radius * 2 + 4;
+        Texture2D tex = NewTex(size);
+        Color[] px = new Color[size * size];
+
+        for (int y = 0; y < size; y++)
+            for (int x = 0; x < size; x++)
+            {
+                Vector2 p = new Vector2(x + 0.5f, y + 0.5f) - new Vector2(size, size) * 0.5f;
+                Vector2 half = new Vector2(size, size) * 0.5f - Vector2.one * radius;
+                Vector2 q = new Vector2(Mathf.Abs(p.x), Mathf.Abs(p.y)) - half;
+                float d = Vector2.Max(q, Vector2.zero).magnitude + Mathf.Min(Mathf.Max(q.x, q.y), 0f) - radius + 1f;
+                px[y * size + x] = new Color(1f, 1f, 1f, Mathf.Clamp01(0.5f - d));
+            }
+
+        tex.SetPixels(px);
+        tex.Apply();
+
+        float b = radius + 1;
+        s = Sprite.Create(tex, new Rect(0, 0, size, size), new Vector2(0.5f, 0.5f), 100f, 0,
+            SpriteMeshType.FullRect, new Vector4(b, b, b, b));
+        cache[key] = s;
+        return s;
+    }
+
+    public static Sprite Circle()
+    {
+        if (cache.TryGetValue("circle", out Sprite s)) return s;
+        const int size = 64;
+        Texture2D tex = NewTex(size);
+        Color[] px = new Color[size * size];
+        for (int y = 0; y < size; y++)
+            for (int x = 0; x < size; x++)
+            {
+                float d = Vector2.Distance(new Vector2(x + 0.5f, y + 0.5f), new Vector2(32, 32)) - 31f;
+                px[y * size + x] = new Color(1, 1, 1, Mathf.Clamp01(0.5f - d));
+            }
+        tex.SetPixels(px);
+        tex.Apply();
+        s = Sprite.Create(tex, new Rect(0, 0, size, size), new Vector2(0.5f, 0.5f));
+        cache["circle"] = s;
+        return s;
+    }
+
+    // Вертикальний градієнт (для фону карт і панелей).
+    public static Sprite Gradient()
+    {
+        if (cache.TryGetValue("grad", out Sprite s)) return s;
+        Texture2D tex = new Texture2D(4, 64, TextureFormat.RGBA32, false);
+        tex.wrapMode = TextureWrapMode.Clamp;
+        for (int y = 0; y < 64; y++)
+            for (int x = 0; x < 4; x++)
+                tex.SetPixel(x, y, new Color(1, 1, 1, Mathf.Lerp(0.0f, 1f, y / 63f)));
+        tex.Apply();
+        s = Sprite.Create(tex, new Rect(0, 0, 4, 64), new Vector2(0.5f, 0.5f));
+        cache["grad"] = s;
+        return s;
+    }
+
+    // ===================================================
+    // ІКОНКИ КАРТ
+    // ===================================================
+
+    public enum Icon { Warrior, Archer, Golem, Drone, Fireball, Healing, Unknown }
+
+    public static Sprite GetIcon(Icon icon)
+    {
+        string key = "icon" + icon;
+        if (cache.TryGetValue(key, out Sprite s)) return s;
+
+        const int size = 128;
+        Texture2D tex = NewTex(size);
+        Color[] px = new Color[size * size];
+
+        for (int y = 0; y < size; y++)
+            for (int x = 0; x < size; x++)
+            {
+                Vector2 p = new Vector2((x + 0.5f) / size * 2f - 1f, (y + 0.5f) / size * 2f - 1f);
+                px[y * size + x] = Shade(icon, p);
+            }
+
+        tex.SetPixels(px);
+        tex.Apply();
+        s = Sprite.Create(tex, new Rect(0, 0, size, size), new Vector2(0.5f, 0.5f));
+        cache[key] = s;
+        return s;
+    }
+
+    private static Color Shade(Icon icon, Vector2 p)
+    {
+        switch (icon)
+        {
+            case Icon.Warrior:
+            {
+                // Меч: лезо, гарда, руків'я, навершя.
+                Vector2 r = Rotate(p, -45f);
+                float blade = Box(r - new Vector2(0f, 0.18f), new Vector2(0.09f, 0.55f));
+                float tip = Tri(r - new Vector2(0f, 0.8f), 0.09f, 0.14f);
+                float guard = Box(r - new Vector2(0f, -0.38f), new Vector2(0.3f, 0.06f));
+                float grip = Box(r - new Vector2(0f, -0.58f), new Vector2(0.05f, 0.16f));
+                float pommel = Vector2.Distance(r, new Vector2(0f, -0.78f)) - 0.08f;
+                Color c = Clear;
+                c = Over(c, new Color(0.85f, 0.9f, 1f), Mathf.Min(blade, tip));
+                c = Over(c, new Color(1f, 0.8f, 0.3f), Mathf.Min(guard, pommel));
+                c = Over(c, new Color(0.5f, 0.3f, 0.15f), grip);
+                return Outline(c, Mathf.Min(Mathf.Min(blade, tip), Mathf.Min(Mathf.Min(guard, pommel), grip)));
+            }
+            case Icon.Archer:
+            {
+                // Лук і стріла.
+                float arc = Mathf.Abs(Vector2.Distance(p, new Vector2(0.55f, 0f)) - 0.95f) - 0.06f;
+                arc = Mathf.Max(arc, p.x - 0.0f);
+                arc = Mathf.Max(arc, Mathf.Abs(p.y) - 0.8f);
+                float stringLine = Mathf.Max(Mathf.Abs(p.x - 0.05f) - 0.015f, Mathf.Abs(p.y) - 0.72f);
+                float shaft = Mathf.Max(Mathf.Abs(p.y) - 0.025f, Mathf.Abs(p.x - 0.1f) - 0.62f);
+                float head = Tri(Rotate(p - new Vector2(0.78f, 0f), -90f), 0.1f, 0.16f);
+                float fletch = Box(p - new Vector2(-0.48f, 0f), new Vector2(0.1f, 0.08f));
+                Color c = Clear;
+                c = Over(c, new Color(0.65f, 0.4f, 0.2f), arc);
+                c = Over(c, new Color(0.95f, 0.95f, 0.9f), stringLine);
+                c = Over(c, new Color(0.75f, 0.55f, 0.3f), shaft);
+                c = Over(c, new Color(0.85f, 0.9f, 1f), head);
+                c = Over(c, new Color(1f, 0.35f, 0.3f), fletch);
+                return Outline(c, Mathf.Min(Mathf.Min(arc, shaft), Mathf.Min(head, fletch)));
+            }
+            case Icon.Golem:
+            {
+                // Кам'яна голова з палаючими очима.
+                float head = RoundBox(p - new Vector2(0f, 0.05f), new Vector2(0.6f, 0.55f), 0.18f);
+                float crack = Mathf.Abs(p.x * 0.6f + p.y * 0.2f - 0.25f) - 0.02f;
+                float eye1 = Box(p - new Vector2(-0.25f, 0.12f), new Vector2(0.12f, 0.06f));
+                float eye2 = Box(p - new Vector2(0.25f, 0.12f), new Vector2(0.12f, 0.06f));
+                float mouth = Box(p - new Vector2(0f, -0.25f), new Vector2(0.3f, 0.05f));
+                Color c = Clear;
+                c = Over(c, new Color(0.55f, 0.5f, 0.45f), head);
+                if (head < 0f && crack < 0f && p.y > -0.1f) c = Color.Lerp(c, new Color(0.3f, 0.27f, 0.25f), 0.8f);
+                c = Over(c, new Color(1f, 0.6f, 0.15f), Mathf.Min(eye1, eye2));
+                c = Over(c, new Color(0.25f, 0.2f, 0.18f), mouth);
+                return Outline(c, head);
+            }
+            case Icon.Drone:
+            {
+                float body = Vector2.Distance(p, new Vector2(0f, -0.05f)) - 0.3f;
+                float eye = Vector2.Distance(p, new Vector2(0f, -0.05f)) - 0.12f;
+                float armL = Mathf.Max(Mathf.Abs(p.y - 0.15f) - 0.04f, Mathf.Abs(p.x + 0.45f) - 0.25f);
+                float armR = Mathf.Max(Mathf.Abs(p.y - 0.15f) - 0.04f, Mathf.Abs(p.x - 0.45f) - 0.25f);
+                float rotL = Box(p - new Vector2(-0.62f, 0.25f), new Vector2(0.28f, 0.04f));
+                float rotR = Box(p - new Vector2(0.62f, 0.25f), new Vector2(0.28f, 0.04f));
+                Color c = Clear;
+                c = Over(c, new Color(0.6f, 0.65f, 0.75f), Mathf.Min(armL, armR));
+                c = Over(c, new Color(0.85f, 0.9f, 1f), Mathf.Min(rotL, rotR));
+                c = Over(c, new Color(0.45f, 0.5f, 0.6f), body);
+                c = Over(c, new Color(0.3f, 0.9f, 1f), eye);
+                return Outline(c, Mathf.Min(Mathf.Min(body, Mathf.Min(armL, armR)), Mathf.Min(rotL, rotR)));
+            }
+            case Icon.Fireball:
+            {
+                // Куля з полум'яним хвостом.
+                Vector2 r = Rotate(p, 35f);
+                float ball = Vector2.Distance(r, new Vector2(0f, -0.25f)) - 0.38f;
+                float tail = Tri(r - new Vector2(0f, 0.15f), 0.36f, 0.75f) +
+                             Mathf.Sin(r.x * 18f) * 0.03f;
+                float flame = Mathf.Min(ball, tail);
+                float core = Vector2.Distance(r, new Vector2(0f, -0.28f)) - 0.2f;
+                Color c = Clear;
+                c = Over(c, new Color(1f, 0.35f, 0.08f), flame);
+                c = Over(c, new Color(1f, 0.75f, 0.2f), Vector2.Distance(r, new Vector2(0f, -0.26f)) - 0.3f);
+                c = Over(c, new Color(1f, 0.97f, 0.7f), core);
+                return Outline(c, flame);
+            }
+            case Icon.Healing:
+            {
+                // Хрест у колі-сяйві.
+                float glow = Vector2.Distance(p, Vector2.zero) - 0.8f;
+                float cross = Mathf.Min(RoundBox(p, new Vector2(0.18f, 0.55f), 0.06f),
+                                        RoundBox(p, new Vector2(0.55f, 0.18f), 0.06f));
+                Color c = Clear;
+                float g = Mathf.Clamp01(-glow / 0.8f);
+                c = new Color(0.4f, 1f, 0.5f, g * 0.35f);
+                c = Over(c, new Color(0.45f, 1f, 0.45f), cross);
+                c = Over(c, new Color(0.9f, 1f, 0.85f), cross + 0.08f);
+                return Outline(c, cross);
+            }
+        }
+
+        return Clear;
+    }
+
+    // ---------------- SDF helpers ----------------
+
+    private static readonly Color Clear = new Color(0, 0, 0, 0);
+
+    private static float Box(Vector2 p, Vector2 b)
+    {
+        Vector2 d = new Vector2(Mathf.Abs(p.x), Mathf.Abs(p.y)) - b;
+        return Vector2.Max(d, Vector2.zero).magnitude + Mathf.Min(Mathf.Max(d.x, d.y), 0f);
+    }
+
+    private static float RoundBox(Vector2 p, Vector2 b, float r)
+    {
+        return Box(p, b - Vector2.one * r) - r;
+    }
+
+    // Рівнобедрений трикутник вершиною вгору: напівширина w, висота h.
+    private static float Tri(Vector2 p, float w, float h)
+    {
+        float t = Mathf.Clamp01((p.y + h * 0.5f) / h);
+        float halfWidth = w * (1f - t);
+        float side = Mathf.Abs(p.x) - halfWidth;
+        float bottom = -(p.y + h * 0.5f);
+        float top = p.y - h * 0.5f;
+        return Mathf.Max(side, Mathf.Max(bottom, top)) * 0.9f;
+    }
+
+    private static Vector2 Rotate(Vector2 p, float degrees)
+    {
+        float a = degrees * Mathf.Deg2Rad;
+        float c = Mathf.Cos(a), s = Mathf.Sin(a);
+        return new Vector2(p.x * c - p.y * s, p.x * s + p.y * c);
+    }
+
+    private static Color Over(Color dst, Color src, float dist)
+    {
+        float a = Mathf.Clamp01(0.5f - dist * 64f);
+        if (a <= 0f) return dst;
+        Color result = Color.Lerp(dst, src, a);
+        result.a = Mathf.Max(dst.a, a);
+        return result;
+    }
+
+    // Темний контур навколо силуету для читабельності.
+    private static Color Outline(Color c, float dist)
+    {
+        float edge = Mathf.Clamp01(0.5f - (dist - 0.045f) * 64f);
+        if (c.a >= 0.99f || edge <= 0f) return c;
+        Color dark = new Color(0.08f, 0.06f, 0.1f, edge * 0.9f);
+        return Color.Lerp(dark, new Color(c.r, c.g, c.b, 1f), c.a);
+    }
+
+    private static Texture2D NewTex(int size)
+    {
+        Texture2D tex = new Texture2D(size, size, TextureFormat.RGBA32, false);
+        tex.wrapMode = TextureWrapMode.Clamp;
+        tex.filterMode = FilterMode.Bilinear;
+        return tex;
+    }
+}

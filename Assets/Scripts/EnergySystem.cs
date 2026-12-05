@@ -15,6 +15,17 @@ public class EnergySystem : MonoBehaviour
     private float elapsedMatchTime = 0f;
     private float regenTimer = 0f;
 
+    // Прогрес до наступної одиниці енергії (0..1) — для плавної шкали в UI.
+    public float RegenProgress
+    {
+        get
+        {
+            if (currentEnergy >= maxEnergy) return 0f;
+            float interval = elapsedMatchTime >= 180f ? finalMinuteRegenInterval : normalRegenInterval;
+            return Mathf.Clamp01(regenTimer / interval);
+        }
+    }
+
     private void Update()
     {
         if (elapsedMatchTime < matchDuration)

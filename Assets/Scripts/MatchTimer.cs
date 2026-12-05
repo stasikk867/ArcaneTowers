@@ -11,6 +11,10 @@ public class MatchTimer : MonoBehaviour
         timeRemaining = matchDuration;
     }
 
+    public bool IsFinalMinute => timeRemaining <= 60f;
+
+    private bool finalMinuteAnnounced;
+
     private void Update()
     {
         if (timeRemaining <= 0f)
@@ -20,5 +24,13 @@ public class MatchTimer : MonoBehaviour
         }
 
         timeRemaining -= Time.deltaTime;
+
+        // Остання хвилина: подвійна енергія — сигнал і пришвидшена музика.
+        if (!finalMinuteAnnounced && IsFinalMinute)
+        {
+            finalMinuteAnnounced = true;
+            GameAudio.Play(GameAudio.Sfx.FinalMinute);
+            GameAudio.Instance.SetFinalMinute(true);
+        }
     }
 }
