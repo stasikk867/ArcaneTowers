@@ -103,16 +103,28 @@ public static class SpellVfx
         // Вогняна куля вибуху.
         VfxLibrary.Emit(impact + Vector3.up * 0.3f, new VfxLibrary.Burst
         {
-            count = 40,
-            lifetime = new Vector2(0.35f, 0.7f),
-            speed = new Vector2(1.5f, radius * 2f),
-            size = new Vector2(0.5f, 1.1f),
+            count = 70,
+            lifetime = new Vector2(0.45f, 0.9f),
+            speed = new Vector2(1.5f, radius * 2.2f),
+            size = new Vector2(0.9f, 1.8f),
             startColor = new Color(1f, 0.85f, 0.45f),
             endColor = new Color(0.9f, 0.2f, 0.03f, 0f),
             radius = 0.3f,
             sizeEnd = 1.6f,
             drag = 4f,
             shape = ParticleSystemShapeType.Hemisphere
+        });
+
+        // Яскравий спалах у центрі.
+        VfxLibrary.Emit(impact + Vector3.up * 0.6f, new VfxLibrary.Burst
+        {
+            count = 1,
+            lifetime = new Vector2(0.25f, 0.25f),
+            speed = Vector2.zero,
+            size = new Vector2(radius * 3f, radius * 3f),
+            startColor = new Color(1f, 0.9f, 0.6f, 0.9f),
+            endColor = new Color(1f, 0.5f, 0.1f, 0f),
+            sizeEnd = 1.3f
         });
 
         // Ударна хвиля по землі.
@@ -136,11 +148,11 @@ public static class SpellVfx
         // Чорний дим.
         VfxLibrary.Emit(impact + Vector3.up * 0.4f, new VfxLibrary.Burst
         {
-            count = 18,
-            lifetime = new Vector2(1.2f, 2f),
-            speed = new Vector2(0.5f, 1.4f),
-            size = new Vector2(0.6f, 1.1f),
-            startColor = new Color(0.2f, 0.18f, 0.16f, 0.65f),
+            count = 26,
+            lifetime = new Vector2(1.4f, 2.4f),
+            speed = new Vector2(0.5f, 1.6f),
+            size = new Vector2(0.9f, 1.6f),
+            startColor = new Color(0.15f, 0.13f, 0.12f, 0.8f),
             endColor = new Color(0.3f, 0.3f, 0.3f, 0f),
             additive = false,
             texture = VfxLibrary.Smoke,

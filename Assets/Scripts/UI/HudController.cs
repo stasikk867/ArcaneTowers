@@ -93,7 +93,7 @@ public class HudController : MonoBehaviour
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
     private static void Bootstrap()
     {
-        if (FindFirstObjectByType<CardDeckManager>() == null)
+        if (FindAnyObjectByType<CardDeckManager>() == null)
             return; // не ігрова сцена
 
         new GameObject("HUD").AddComponent<HudController>();
@@ -101,14 +101,14 @@ public class HudController : MonoBehaviour
 
     private void Start()
     {
-        deck = FindFirstObjectByType<CardDeckManager>();
+        deck = FindAnyObjectByType<CardDeckManager>();
         energy = deck != null ? deck.energySystem : null;
-        timer = FindFirstObjectByType<MatchTimer>();
-        result = FindFirstObjectByType<GameResultManager>();
-        restart = FindFirstObjectByType<RestartManager>();
-        ai = FindFirstObjectByType<EnemyAIController>();
-        placement = FindFirstObjectByType<UnitPlacementController>();
-        spells = FindFirstObjectByType<SpellController>();
+        timer = FindAnyObjectByType<MatchTimer>();
+        result = FindAnyObjectByType<GameResultManager>();
+        restart = FindAnyObjectByType<RestartManager>();
+        ai = FindAnyObjectByType<EnemyAIController>();
+        placement = FindAnyObjectByType<UnitPlacementController>();
+        spells = FindAnyObjectByType<SpellController>();
 
         PickFont();
         HideOldUi();
@@ -121,11 +121,21 @@ public class HudController : MonoBehaviour
         BuildBuildingBars();
 
         ShowBanner("БІЙ!", 1.4f);
+
+#if UNITY_EDITOR
+        // Автотест у редакторі: якщо існує файл Temp/arcane_autotest,
+        // матч грається AI проти AI на швидкості ×3 (для перевірки балансу).
+        if (System.IO.File.Exists("Temp/arcane_autotest"))
+        {
+            ToggleDemo();
+            Time.timeScale = 3f;
+        }
+#endif
     }
 
     private void PickFont()
     {
-        TMP_Text any = FindFirstObjectByType<TMP_Text>(FindObjectsInactive.Include);
+        TMP_Text any = FindAnyObjectByType<TMP_Text>(FindObjectsInactive.Include);
         font = any != null ? any.font : TMP_Settings.defaultFontAsset;
     }
 
@@ -133,7 +143,7 @@ public class HudController : MonoBehaviour
     // в Inspector), але ми його не показуємо.
     private void HideOldUi()
     {
-        foreach (Canvas c in FindObjectsByType<Canvas>(FindObjectsInactive.Include, FindObjectsSortMode.None))
+        foreach (Canvas c in FindObjectsByType<Canvas>(FindObjectsInactive.Include))
         {
             if (c.GetComponentInParent<HudController>() != null)
                 continue;
@@ -159,7 +169,7 @@ public class HudController : MonoBehaviour
         gameObject.AddComponent<GraphicRaycaster>();
         root = (RectTransform)transform;
 
-        if (FindFirstObjectByType<EventSystem>() == null)
+        if (FindAnyObjectByType<EventSystem>() == null)
         {
             GameObject es = new GameObject("EventSystem");
             es.AddComponent<EventSystem>();
@@ -189,7 +199,8 @@ public class HudController : MonoBehaviour
 
         // Що зараз думає AI (корисно для демонстрації).
         aiLabel = Text(root, "", 20, new Color(1f, 0.75f, 0.7f, 0.85f), TextAlignmentOptions.TopRight);
-        Place(aiLabel.rectTransform, new Vector2(1f, 1f), new Vector2(-24f, -24f), new Vector2(560f, 60f));
+        Place(aiLabel.rectTransform, new Vector2(1f, 1f), new Vector2(-24f, -24f), new Vector2(620f, 120f));
+        aiLabel.rectTransform.pivot = new Vector2(1f, 1f);
 
         hintText = Text(root, "", 26, new Color(1f, 1f, 1f, 0.9f), TextAlignmentOptions.Center);
         Place(hintText.rectTransform, new Vector2(0.5f, 0f), new Vector2(0f, 300f), new Vector2(900f, 40f));
@@ -228,10 +239,10 @@ public class HudController : MonoBehaviour
             v.frame = frame;
             v.basePos = v.rect.anchoredPosition;
 
-            v.glow = NewImage(v.rect, "Glow", UiArt.RoundedRect(), new Color(1f, 0.9f, 0.4f, 0f));
+            // Сяйво вибраної карти — окремий об'єкт ПОЗАДУ карти.
+            v.glow = NewImage(tray.rectTransform, "Glow" + i, UiArt.RoundedRect(), new Color(1f, 0.9f, 0.4f, 0f));
             v.glow.type = Image.Type.Sliced;
-            Stretch(v.glow.rectTransform, -7f);
-            v.glow.transform.SetAsFirstSibling();
+            v.glow.rectTransform.SetSiblingIndex(v.rect.GetSiblingIndex());
 
             Image shine = NewImage(v.rect, "Shine", UiArt.Gradient(), new Color(1f, 1f, 1f, 0.12f));
             Stretch(shine.rectTransform, 4f);
@@ -258,6 +269,7 @@ public class HudController : MonoBehaviour
             Stretch(v.dim.rectTransform, 0f);
             v.dim.raycastTarget = false;
 
+            frame.raycastTarget = true; // інакше кнопка не отримує кліки
             Button b = frame.gameObject.AddComponent<Button>();
             b.transition = Selectable.Transition.None;
             int slot = i;
@@ -330,6 +342,7 @@ public class HudController : MonoBehaviour
         Stretch(bt.rectTransform, 0f);
         bt.fontStyle = FontStyles.Bold;
 
+        btn.raycastTarget = true;
         Button b = btn.gameObject.AddComponent<Button>();
         ColorBlock cb = b.colors;
         cb.highlightedColor = new Color(1.15f, 1.15f, 1.15f);
@@ -356,7 +369,7 @@ public class HudController : MonoBehaviour
     // Смуги HP над баштами й фортецями (з числом HP).
     private void BuildBuildingBars()
     {
-        foreach (BuildingHealth b in FindObjectsByType<BuildingHealth>(FindObjectsSortMode.None))
+        foreach (BuildingHealth b in FindObjectsByType<BuildingHealth>())
         {
             BuildingTeam t = b.GetComponent<BuildingTeam>();
             bool player = t == null || t.isPlayerBuilding;
@@ -417,6 +430,14 @@ public class HudController : MonoBehaviour
 
         if (Keyboard.current.f1Key.wasPressedThisFrame && aiLabel != null)
             aiLabel.enabled = !aiLabel.enabled;
+
+        // F9 — демо-режим: за гравця теж грає AI (для показу та перевірки балансу).
+        if (Keyboard.current.f9Key.wasPressedThisFrame)
+            ToggleDemo();
+
+        // F10 — прискорення часу ×3 (для тестування повного матчу).
+        if (Keyboard.current.f10Key.wasPressedThisFrame && (result == null || !result.MatchEnded))
+            Time.timeScale = Time.timeScale > 1.5f ? 1f : 3f;
     }
 
     private void UpdateTimer()
@@ -467,13 +488,22 @@ public class HudController : MonoBehaviour
 
             v.dim.color = new Color(0f, 0f, 0f, affordable ? 0f : 0.5f);
             v.cost.color = affordable ? Color.white : new Color(1f, 0.6f, 0.6f);
-            v.glow.color = new Color(1f, 0.85f, 0.35f, selected ? 0.9f : 0f);
+            float glowPulse = 0.7f + 0.3f * Mathf.Sin(Time.unscaledTime * 8f);
+            v.glow.color = new Color(1f, 0.85f, 0.35f, selected ? glowPulse : 0f);
 
             v.pop = Mathf.MoveTowards(v.pop, 0f, Time.unscaledDeltaTime * 3f);
             float lift = (selected ? 26f : 0f) + v.hover * 10f;
             v.rect.anchoredPosition = Vector2.Lerp(v.rect.anchoredPosition, v.basePos + new Vector2(0f, lift), Time.unscaledDeltaTime * 14f);
             float scale = 1f + v.hover * 0.04f + (selected ? 0.05f : 0f) - v.pop * 0.25f;
             v.rect.localScale = Vector3.one * scale;
+
+            RectTransform g = v.glow.rectTransform;
+            g.anchorMin = v.rect.anchorMin;
+            g.anchorMax = v.rect.anchorMax;
+            g.pivot = v.rect.pivot;
+            g.anchoredPosition = v.rect.anchoredPosition + new Vector2(0f, 8f);
+            g.sizeDelta = v.rect.sizeDelta + new Vector2(16f, 16f);
+            g.localScale = v.rect.localScale;
         }
 
         // Наступна карта в черзі.
@@ -544,7 +574,9 @@ public class HudController : MonoBehaviour
         enemyCrowns.text = result.DestroyedPlayerTowers + "  :AI";
 
         if (ai != null && aiLabel.enabled)
-            aiLabel.text = "AI: " + ai.LastDecision;
+            aiLabel.text = "AI: " + ai.LastDecision +
+                (demoAi != null ? "\n<color=#7fb4ff>Ви (демо): " + demoAi.LastDecision + "</color>" : "") +
+                (Time.timeScale > 1.5f ? "\n<color=#ffffff>Швидкість ×3</color>" : "");
     }
 
     private void UpdateBuildingBars()
@@ -587,6 +619,7 @@ public class HudController : MonoBehaviour
     {
         if (deck != null && deck.PendingCard != null)
         {
+
             bool spell = spells != null && spells.IsTargeting;
             hintText.text = spell
                 ? "Оберіть ціль заклинання  •  ПКМ / Esc — скасувати"
@@ -705,6 +738,46 @@ public class HudController : MonoBehaviour
 
         GameAudio.Play(GameAudio.Sfx.UiClick);
         card.button.onClick.Invoke();
+    }
+
+    private EnemyAIController demoAi;
+
+    public void ToggleDemo()
+    {
+        if (demoAi != null)
+        {
+            Destroy(demoAi.gameObject);
+            demoAi = null;
+            ShowBanner("ДЕМО ВИМКНЕНО", 1f);
+            return;
+        }
+
+        if (ai == null || energy == null) return;
+
+        GameObject go = new GameObject("DemoPlayerAI");
+        go.SetActive(false); // налаштовуємо поля до Start()
+
+        demoAi = go.AddComponent<EnemyAIController>();
+        demoAi.isPlayerSide = true;
+        demoAi.enemyEnergy = energy;
+        demoAi.matchTimer = timer;
+        demoAi.spellController = spells;
+        demoAi.cards = ai.cards;
+        demoAi.leftSpawnPoint = Mirror(ai.leftSpawnPoint, go.transform);
+        demoAi.rightSpawnPoint = Mirror(ai.rightSpawnPoint, go.transform);
+
+        go.SetActive(true);
+        ShowBanner("ДЕМО: AI проти AI", 1.4f);
+    }
+
+    // Дзеркальна точка появи на половині гравця.
+    private static Transform Mirror(Transform source, Transform parent)
+    {
+        GameObject p = new GameObject("DemoSpawn");
+        p.transform.SetParent(parent, false);
+        Vector3 pos = source.position;
+        p.transform.position = new Vector3(pos.x, pos.y, -Mathf.Max(Mathf.Abs(pos.z), 1.2f));
+        return p.transform;
     }
 
     private void CancelPending()

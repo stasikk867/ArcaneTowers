@@ -22,7 +22,7 @@ public class ArcherSpawner : MonoBehaviour, IUnitCardSpawner
     private void Awake()
     {
         if (placementController == null)
-            placementController = FindFirstObjectByType<UnitPlacementController>();
+            placementController = FindAnyObjectByType<UnitPlacementController>();
     }
 
     // Використовується карткою Archer.
@@ -41,7 +41,7 @@ public class ArcherSpawner : MonoBehaviour, IUnitCardSpawner
         if (placementController == null)
         {
             placementController =
-                FindFirstObjectByType<UnitPlacementController>();
+                FindAnyObjectByType<UnitPlacementController>();
         }
 
         if (placementController == null)

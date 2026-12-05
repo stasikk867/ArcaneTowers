@@ -267,9 +267,7 @@ public class SpellController : MonoBehaviour
         int affected = 0;
 
         UnitTeam[] units =
-            FindObjectsByType<UnitTeam>(
-                FindObjectsSortMode.None
-            );
+            FindObjectsByType<UnitTeam>();
 
         foreach (UnitTeam unit in units)
         {
@@ -294,9 +292,7 @@ public class SpellController : MonoBehaviour
         }
 
         BuildingHealth[] buildings =
-            FindObjectsByType<BuildingHealth>(
-                FindObjectsSortMode.None
-            );
+            FindObjectsByType<BuildingHealth>();
 
         foreach (BuildingHealth building in buildings)
         {
@@ -332,9 +328,7 @@ public class SpellController : MonoBehaviour
         int healed = 0;
 
         UnitTeam[] units =
-            FindObjectsByType<UnitTeam>(
-                FindObjectsSortMode.None
-            );
+            FindObjectsByType<UnitTeam>();
 
         foreach (UnitTeam unit in units)
         {

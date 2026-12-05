@@ -28,6 +28,10 @@ public class EnemyAIController : MonoBehaviour
         public int energyCost;
     }
 
+    [Header("Side")]
+    [Tooltip("false — AI грає за противника (звичайна гра). true — AI грає за гравця (демо-режим AI проти AI).")]
+    public bool isPlayerSide = false;
+
     [Header("References")]
     public EnergySystem enemyEnergy;
     public MatchTimer matchTimer;
@@ -91,6 +95,7 @@ public class EnemyAIController : MonoBehaviour
 
     private void Start()
     {
+        GameResultManager.OnMatchEnded += HandleMatchEnded;
         BuildDeck();
         lastPlayTime = Time.time;
         nextReactionTime = Time.time + 2f; // невелика пауза на початку
@@ -208,7 +213,7 @@ public class EnemyAIController : MonoBehaviour
             lastPlayTime = Time.time;
             LastDecision = best.card.cardName + " — " + best.reason +
                 " (score " + best.score.ToString("0.0") + ")";
-            Debug.Log("AI: " + LastDecision);
+            Debug.Log((isPlayerSide ? "DEMO-AI: " : "AI: ") + LastDecision);
         }
     }
 
@@ -460,10 +465,10 @@ public class EnemyAIController : MonoBehaviour
         switch (plan.card.kind)
         {
             case CardKind.Fireball:
-                return spellController.CastFireballForTeam(plan.position, false, enemyEnergy);
+                return spellController.CastFireballForTeam(plan.position, isPlayerSide, enemyEnergy);
 
             case CardKind.Healing:
-                return spellController.CastHealingForTeam(plan.position, false, enemyEnergy);
+                return spellController.CastHealingForTeam(plan.position, isPlayerSide, enemyEnergy);
 
             default:
                 return SpawnUnit(plan.card, plan.spawnPoint);
@@ -481,13 +486,13 @@ public class EnemyAIController : MonoBehaviour
         GameObject spawnedUnit = Instantiate(
             card.prefab,
             spawnPoint.position + offset,
-            Quaternion.LookRotation(Vector3.back)
+            Quaternion.LookRotation(isPlayerSide ? Vector3.forward : Vector3.back)
         );
 
         UnitTeam team = spawnedUnit.GetComponent<UnitTeam>();
 
         if (team != null)
-            team.isPlayerUnit = false;
+            team.isPlayerUnit = isPlayerSide;
 
         return true;
     }
@@ -503,23 +508,23 @@ public class EnemyAIController : MonoBehaviour
         aiBuildings.Clear();
         playerBuildings.Clear();
 
-        foreach (UnitTeam unit in FindObjectsByType<UnitTeam>(FindObjectsSortMode.None))
+        foreach (UnitTeam unit in FindObjectsByType<UnitTeam>())
         {
             UnitHealth h = unit.GetComponent<UnitHealth>();
             if (h == null || h.IsDestroyed) continue;
 
-            if (unit.isPlayerUnit) playerUnits.Add(unit);
+            if (unit.isPlayerUnit != isPlayerSide) playerUnits.Add(unit);
             else aiUnits.Add(unit);
         }
 
-        foreach (BuildingHealth b in FindObjectsByType<BuildingHealth>(FindObjectsSortMode.None))
+        foreach (BuildingHealth b in FindObjectsByType<BuildingHealth>())
         {
             if (b.IsDestroyed) continue;
 
             BuildingTeam t = b.GetComponent<BuildingTeam>();
             if (t == null) continue;
 
-            if (t.isPlayerBuilding) playerBuildings.Add(b);
+            if (t.isPlayerBuilding != isPlayerSide) playerBuildings.Add(b);
             else aiBuildings.Add(b);
         }
     }
@@ -628,6 +633,16 @@ public class EnemyAIController : MonoBehaviour
     // ===================================================
     // КІНЕЦЬ МАТЧУ
     // ===================================================
+
+    private void OnDestroy()
+    {
+        GameResultManager.OnMatchEnded -= HandleMatchEnded;
+    }
+
+    private void HandleMatchEnded(string result)
+    {
+        StopAI();
+    }
 
     public void StopAI()
     {

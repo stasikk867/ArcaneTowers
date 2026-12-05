@@ -8,7 +8,7 @@ public class CameraFramer : MonoBehaviour
     [Tooltip("Частка екрана знизу, зайнята панеллю карт.")]
     public float bottomUiFraction = 0.27f;
     [Tooltip("Частка екрана зверху, зайнята таймером.")]
-    public float topUiFraction = 0.06f;
+    public float topUiFraction = 0.14f;
     public float extraHeight = 1.6f;   // запас над баштами
 
     private Camera cam;
@@ -18,7 +18,7 @@ public class CameraFramer : MonoBehaviour
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
     private static void Bootstrap()
     {
-        if (FindFirstObjectByType<UnitPlacementController>() == null || Camera.main == null)
+        if (FindAnyObjectByType<UnitPlacementController>() == null || Camera.main == null)
             return;
 
         if (Camera.main.GetComponent<CameraFramer>() == null)
@@ -29,7 +29,7 @@ public class CameraFramer : MonoBehaviour
     {
         cam = GetComponent<Camera>();
 
-        UnitPlacementController placement = FindFirstObjectByType<UnitPlacementController>();
+        UnitPlacementController placement = FindAnyObjectByType<UnitPlacementController>();
         if (placement == null || placement.battlefieldCollider == null)
         {
             enabled = false;
@@ -62,35 +62,60 @@ public class CameraFramer : MonoBehaviour
         };
 
         Vector3 forward = transform.forward;
+        Vector3 up = transform.up;
         Vector3 center = arena.center;
+        float allowed = 1f - topUiFraction - bottomUiFraction;
 
-        // Бінарний пошук відстані, за якої всі кути арени влазять у
-        // вільну частину екрана.
+        // 1) Найменша відстань, за якої арена влазить у вільну смугу екрана
+        //    за висотою (зсув по вертикалі на висоту майже не впливає).
         float lo = 2f, hi = 60f;
         for (int i = 0; i < 30; i++)
         {
             float mid = (lo + hi) * 0.5f;
-            if (Fits(center - forward * mid, corners, out _))
+            Measure(center - forward * mid, corners, out Vector2 yr, out bool xOk);
+            if (xOk && yr.y - yr.x <= allowed)
                 hi = mid;
             else
                 lo = mid;
         }
 
+        // 2) Зсуваємо камеру вгору/вниз, щоб арена стала по центру вільної зони.
         Vector3 pos = center - forward * hi;
-
-        // Центруємо по вертикалі в межах вільної зони.
-        Fits(pos, corners, out Vector2 range);
-        float targetMid = (bottomUiFraction + (1f - topUiFraction)) * 0.5f;
-        float currentMid = (range.x + range.y) * 0.5f;
-        Vector3 up = transform.up;
+        float targetMid = bottomUiFraction + allowed * 0.5f;
         float worldPerViewport = 2f * hi * Mathf.Tan(cam.fieldOfView * 0.5f * Mathf.Deg2Rad);
-        pos -= up * (targetMid - currentMid) * worldPerViewport;
 
-        // Після зсуву ще раз гарантуємо, що все влазить.
+        for (int i = 0; i < 6; i++)
+        {
+            Measure(pos, corners, out Vector2 yr, out _);
+            float currentMid = (yr.x + yr.y) * 0.5f;
+            pos -= up * (targetMid - currentMid) * worldPerViewport;
+        }
+
+        // 3) Невеликий запас, якщо після зсуву щось виходить за межі.
         for (int i = 0; i < 20 && !Fits(pos, corners, out _); i++)
-            pos -= forward * 0.25f;
+            pos -= forward * 0.2f;
 
         transform.position = pos;
+    }
+
+    private void Measure(Vector3 position, Vector3[] corners, out Vector2 yRange, out bool xOk)
+    {
+        Vector3 saved = transform.position;
+        transform.position = position;
+
+        float yMin = 1f, yMax = 0f;
+        xOk = true;
+
+        foreach (Vector3 c in corners)
+        {
+            Vector3 v = cam.WorldToViewportPoint(c);
+            yMin = Mathf.Min(yMin, v.y);
+            yMax = Mathf.Max(yMax, v.y);
+            if (v.z <= 0f || v.x < 0.03f || v.x > 0.97f) xOk = false;
+        }
+
+        transform.position = saved;
+        yRange = new Vector2(yMin, yMax);
     }
 
     private bool Fits(Vector3 position, Vector3[] corners, out Vector2 yRange)

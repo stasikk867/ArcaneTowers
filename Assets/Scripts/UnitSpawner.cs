@@ -22,7 +22,7 @@ public class UnitSpawner : MonoBehaviour, IUnitCardSpawner
     private void Awake()
     {
         if (placementController == null)
-            placementController = FindFirstObjectByType<UnitPlacementController>();
+            placementController = FindAnyObjectByType<UnitPlacementController>();
     }
 
     // Метод для карток гравця.
@@ -39,7 +39,7 @@ public class UnitSpawner : MonoBehaviour, IUnitCardSpawner
         if (placementController == null)
         {
             placementController =
-                FindFirstObjectByType<UnitPlacementController>();
+                FindAnyObjectByType<UnitPlacementController>();
         }
 
         if (placementController == null)

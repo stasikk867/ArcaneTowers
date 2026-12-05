@@ -189,9 +189,7 @@ public class GameResultManager : MonoBehaviour
         int totalHealth = 0;
 
         BuildingHealth[] buildings =
-            FindObjectsByType<BuildingHealth>(
-                FindObjectsSortMode.None
-            );
+            FindObjectsByType<BuildingHealth>();
 
         foreach (BuildingHealth building in buildings)
         {

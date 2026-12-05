@@ -16,7 +16,7 @@ public class ArenaDecorator : MonoBehaviour
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
     private static void Bootstrap()
     {
-        if (FindFirstObjectByType<UnitPlacementController>() == null)
+        if (FindAnyObjectByType<UnitPlacementController>() == null)
             return;
 
         new GameObject("ArenaDecorator").AddComponent<ArenaDecorator>();
@@ -24,7 +24,7 @@ public class ArenaDecorator : MonoBehaviour
 
     private void Start()
     {
-        UnitPlacementController placement = FindFirstObjectByType<UnitPlacementController>();
+        UnitPlacementController placement = FindAnyObjectByType<UnitPlacementController>();
         if (placement == null || placement.battlefieldCollider == null)
             return;
 
@@ -62,6 +62,13 @@ public class ArenaDecorator : MonoBehaviour
         RenderSettings.ambientSkyColor = new Color(0.62f, 0.7f, 0.85f);
         RenderSettings.ambientEquatorColor = new Color(0.5f, 0.55f, 0.5f);
         RenderSettings.ambientGroundColor = new Color(0.3f, 0.28f, 0.22f);
+
+        // Параметри для шейдера рослинності (ArcaneTowers/SimpleFoliage).
+        Shader.SetGlobalVector("_ATAmbient", RenderSettings.ambientSkyColor);
+        Shader.SetGlobalVector("_ATFogColor", RenderSettings.fogColor);
+        Shader.SetGlobalFloat("_ATFogStart", RenderSettings.fogStartDistance);
+        Shader.SetGlobalFloat("_ATFogEnd", RenderSettings.fogEndDistance);
+        Shader.SetGlobalVector("_ATLightDir", new Vector4(0.4f, 0.8f, -0.4f, 0f));
     }
 
     private void SetupGround()
@@ -155,6 +162,7 @@ public class ArenaDecorator : MonoBehaviour
     private void Spawn(GameObject prefab, Vector3 position, float targetHeight, float yaw)
     {
         GameObject go = Instantiate(prefab, position, Quaternion.Euler(0f, yaw, 0f), container);
+        MaterialFixer.Fix(go);
 
         // Знімаємо колайдери, щоб декорації не заважали кліканню по полю.
         foreach (Collider c in go.GetComponentsInChildren<Collider>())
@@ -187,7 +195,7 @@ public class ArenaDecorator : MonoBehaviour
 
     private void SetupLight()
     {
-        foreach (Light l in FindObjectsByType<Light>(FindObjectsSortMode.None))
+        foreach (Light l in FindObjectsByType<Light>())
         {
             if (l.type != LightType.Directional) continue;
 
@@ -195,6 +203,7 @@ public class ArenaDecorator : MonoBehaviour
             l.intensity = Mathf.Max(l.intensity, 1.2f);
             l.shadows = LightShadows.Soft;
             l.shadowStrength = 0.75f;
+            Shader.SetGlobalVector("_ATLightDir", -l.transform.forward);
             break;
         }
     }

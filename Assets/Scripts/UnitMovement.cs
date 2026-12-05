@@ -135,9 +135,7 @@ public class UnitMovement : MonoBehaviour
             return null;
 
         UnitTeam[] units =
-            FindObjectsByType<UnitTeam>(
-                FindObjectsSortMode.None
-            );
+            FindObjectsByType<UnitTeam>();
 
         Transform nearest = null;
         float nearestDistance = detectionRange;
@@ -182,9 +180,7 @@ public class UnitMovement : MonoBehaviour
     private Transform FindNearestEnemyBuilding()
     {
         BuildingHealth[] buildings =
-            FindObjectsByType<BuildingHealth>(
-                FindObjectsSortMode.None
-            );
+            FindObjectsByType<BuildingHealth>();
 
         Transform nearestLaneBuilding = null;
         float nearestLaneDistance = Mathf.Infinity;

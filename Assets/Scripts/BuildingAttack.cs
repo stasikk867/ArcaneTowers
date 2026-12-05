@@ -31,9 +31,7 @@ public class BuildingAttack : MonoBehaviour
         if (Time.time < nextAttackTime)
             return;
 
-        UnitTeam[] units = FindObjectsByType<UnitTeam>(
-            FindObjectsSortMode.None
-        );
+        UnitTeam[] units = FindObjectsByType<UnitTeam>();
 
         UnitHealth unitTarget = null;
         float nearestDistance = attackRange;
@@ -79,9 +77,7 @@ public class BuildingAttack : MonoBehaviour
         if (!attacksBuildings)
             return;
 
-        BuildingHealth[] buildings = FindObjectsByType<BuildingHealth>(
-            FindObjectsSortMode.None
-        );
+        BuildingHealth[] buildings = FindObjectsByType<BuildingHealth>();
 
         BuildingHealth buildingTarget = null;
         nearestDistance = attackRange;

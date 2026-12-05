@@ -35,9 +35,12 @@ public class UnitVisuals : MonoBehaviour
 
     private string currentState = "";
     private bool hasDroneParams;
+    private float bobPhase;
+    private const float visualScale = 1.35f;
 
     private void Start()
     {
+        bobPhase = Random.Range(0f, 10f);
         team = GetComponent<UnitTeam>();
         health = GetComponent<UnitHealth>();
         combat = GetComponent<UnitCombat>();
@@ -53,7 +56,7 @@ public class UnitVisuals : MonoBehaviour
         block = new MaterialPropertyBlock();
 
         foreach (Renderer r in GetComponentsInChildren<Renderer>())
-            if (!(r is ParticleSystemRenderer))
+            if (!(r is ParticleSystemRenderer) && !r.GetType().Name.Contains("VFX"))
                 renderers.Add(r);
 
         CreateModelPivot();
@@ -128,6 +131,13 @@ public class UnitVisuals : MonoBehaviour
             renderers.Remove(rootRenderer);
             renderers.Add(bodyRenderer);
         }
+
+        // Трохи збільшуємо модель, щоб юнітів було краще видно на полі
+        // (колайдер і характеристики не змінюються).
+        float feetBefore = GetBounds().min.y;
+        model.localScale = Vector3.one * visualScale;
+        float feetAfter = GetBounds().min.y;
+        model.position += Vector3.up * (feetBefore - feetAfter);
 
         modelBasePos = model.localPosition;
         modelBaseRot = model.localRotation;
@@ -274,7 +284,7 @@ public class UnitVisuals : MonoBehaviour
         bool flying = team != null && team.isFlying;
 
         float bob = flying
-            ? Mathf.Sin(Time.time * 3f + GetInstanceID()) * 0.08f
+            ? Mathf.Sin(Time.time * 3f + bobPhase) * 0.08f
             : Mathf.Abs(Mathf.Sin(walkPhase)) * 0.08f * moveBlend;
 
         float sway = Mathf.Sin(walkPhase) * 6f * moveBlend;

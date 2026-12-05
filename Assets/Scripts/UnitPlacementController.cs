@@ -118,7 +118,7 @@ public class UnitPlacementController : MonoBehaviour
         zoneOverlay.transform.rotation = Quaternion.Euler(90f, 0f, 0f);
         zoneOverlay.transform.localScale = new Vector3(b.size.x, zMax - zMin, 1f);
 
-        float pulse = 0.12f + Mathf.Sin(Time.unscaledTime * 4f) * 0.04f;
+        float pulse = 0.22f + Mathf.Sin(Time.unscaledTime * 4f) * 0.06f;
         VfxLibrary.SetColor(zoneOverlay.GetComponent<MeshRenderer>().sharedMaterial,
             new Color(0.3f, 0.65f, 1f, pulse));
     }
@@ -141,7 +141,7 @@ public class UnitPlacementController : MonoBehaviour
             return false;
         }
 
-        foreach (BuildingHealth building in FindObjectsByType<BuildingHealth>(FindObjectsSortMode.None))
+        foreach (BuildingHealth building in FindObjectsByType<BuildingHealth>())
         {
             if (building == null || building.IsDestroyed)
                 continue;

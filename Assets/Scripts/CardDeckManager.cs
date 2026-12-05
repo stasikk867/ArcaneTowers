@@ -27,7 +27,9 @@ public class CardDeckManager : MonoBehaviour
 
     // Для інтерфейсу: чи зараз вибирається місце / ціль для карти.
     public bool IsBusy => actionInProgress;
-    public Card PendingCard { get; private set; }
+    // NonSerialized: інакше Unity створює "порожню" картку замість null.
+    [NonSerialized] private Card pendingCard;
+    public Card PendingCard => pendingCard;
 
     private void Start()
     {
@@ -80,8 +82,6 @@ public class CardDeckManager : MonoBehaviour
         if (index < 0 || index >= availableCards)
             return;
 
-        PendingCard = selectedCard;
-
         if (selectedCard.action == null ||
             selectedCard.action.GetPersistentEventCount() == 0)
         {
@@ -123,6 +123,7 @@ public class CardDeckManager : MonoBehaviour
             bool isFireball = methodName == "SelectFireball";
 
             actionInProgress = true;
+            pendingCard = selectedCard;
 
             spellController.BeginCardSpell(
                 isFireball,
@@ -140,6 +141,7 @@ public class CardDeckManager : MonoBehaviour
         if (unitSpawner != null)
         {
             actionInProgress = true;
+            pendingCard = selectedCard;
 
             bool started = unitSpawner.BeginCardPlacement(
                 () => CompleteCardUse(selectedCard),
@@ -147,7 +149,10 @@ public class CardDeckManager : MonoBehaviour
             );
 
             if (!started)
+            {
                 actionInProgress = false;
+                pendingCard = null;
+            }
 
             return;
         }
@@ -250,7 +255,7 @@ public class CardDeckManager : MonoBehaviour
         cards.Add(card);
 
         actionInProgress = false;
-        PendingCard = null;
+        pendingCard = null;
 
         RefreshDeck();
 
@@ -260,7 +265,7 @@ public class CardDeckManager : MonoBehaviour
     public void CancelCardAction()
     {
         actionInProgress = false;
-        PendingCard = null;
+        pendingCard = null;
 
         Debug.Log("Дію картки скасовано.");
     }

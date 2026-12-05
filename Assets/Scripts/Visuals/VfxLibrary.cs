@@ -494,7 +494,7 @@ public static class VfxLibrary
         go.name = "Decal";
         UnityEngine.Object.Destroy(go.GetComponent<Collider>());
 
-        go.transform.position = position + Vector3.up * 0.03f;
+        go.transform.position = position + Vector3.up * 0.07f;
         go.transform.rotation = Quaternion.Euler(90f, UnityEngine.Random.Range(0f, 360f), 0f);
         go.transform.localScale = Vector3.one * radius * 2f;
 
