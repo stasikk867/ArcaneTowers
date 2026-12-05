@@ -16,6 +16,16 @@ public class BuildingAttack : MonoBehaviour
 
     private float nextAttackTime;
 
+    private void Awake()
+    {
+        // –Ñ–¥–∏–Ω–µ –¥–∂–µ—Ä–µ–ª–æ –ø—Ä–∞–≤–¥–∏ –ø—Ä–æ –∫–æ–º–∞–Ω–¥—É ‚Äî BuildingTeam.
+        // –†–∞–Ω—ñ—à–µ –ø—Ä–∞–ø–æ—Ä–µ—Ü—å –¥—É–±–ª—é–≤–∞–≤—Å—è —ñ –Ω–∞ PlayerRightTower –±—É–≤ —Ö–∏–±–Ω–∏–º.
+        BuildingTeam team = GetComponent<BuildingTeam>();
+
+        if (team != null)
+            isPlayerBuilding = team.isPlayerBuilding;
+    }
+
     private void Update()
     {
         if (Time.time < nextAttackTime)
@@ -38,7 +48,7 @@ public class BuildingAttack : MonoBehaviour
             if (health == null || health.IsDestroyed)
                 continue;
 
-            // œÂÂ‚≥ˇ∫ÏÓ, ˜Ë ÏÓÊÂ ·Û‰≥‚Îˇ ‡Ú‡ÍÛ‚‡ÚË ˆÂÈ ÚËÔ ˛Ì≥Ú‡
+            // –ü–µ—Ä–µ–≤—ñ—Ä—è—î–º–æ, —á–∏ –º–æ–∂–µ –±—É–¥—ñ–≤–ª—è –∞—Ç–∞–∫—É–≤–∞—Ç–∏ —Ü–µ–π —Ç–∏–ø —é–Ω—ñ—Ç–∞
             if (unit.isFlying && !attacksAir)
                 continue;
 
@@ -57,7 +67,7 @@ public class BuildingAttack : MonoBehaviour
             }
         }
 
-        // ¿Ú‡ÍÛ∫ÏÓ Ì‡È·ÎËÊ˜Ó„Ó ‰ÓÔÛÒÚËÏÓ„Ó ˛Ì≥Ú‡
+        // –ê—Ç–∞–∫—É—î–º–æ –Ω–∞–π–±–ª–∏–∂—á–æ–≥–æ –¥–æ–ø—É—Å—Ç–∏–º–æ–≥–æ —é–Ω—ñ—Ç–∞
         if (unitTarget != null)
         {
             unitTarget.TakeDamage(damage);
@@ -65,7 +75,7 @@ public class BuildingAttack : MonoBehaviour
             return;
         }
 
-        // ﬂÍ˘Ó ˛Ì≥Ú≥‚ ÌÂÏ‡∫, Á‡ ÔÓÚÂ·Ë ¯ÛÍ‡∫ÏÓ ‚ÓÓÊÛ ·Û‰≥‚Î˛
+        // –Ø–∫—â–æ —é–Ω—ñ—Ç—ñ–≤ –Ω–µ–º–∞—î, –∑–∞ –ø–æ—Ç—Ä–µ–±–∏ —à—É–∫–∞—î–º–æ –≤–æ—Ä–æ–∂—É –±—É–¥—ñ–≤–ª—é
         if (!attacksBuildings)
             return;
 

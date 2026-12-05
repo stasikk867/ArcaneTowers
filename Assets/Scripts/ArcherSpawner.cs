@@ -10,6 +10,12 @@ public class ArcherSpawner : MonoBehaviour, IUnitCardSpawner
 
     public int energyCost = 3;
 
+    public int EnergyCost
+    {
+        get => energyCost;
+        set => energyCost = value;
+    }
+
     [Header("Placement")]
     public UnitPlacementController placementController;
 
@@ -19,7 +25,7 @@ public class ArcherSpawner : MonoBehaviour, IUnitCardSpawner
             placementController = FindFirstObjectByType<UnitPlacementController>();
     }
 
-    // Використовується карткою Archer.
+    // Р’РёРєРѕСЂРёСЃС‚РѕРІСѓС”С‚СЊСЃСЏ РєР°СЂС‚РєРѕСЋ Archer.
     public bool BeginCardPlacement(
         Action onSuccess,
         Action onCancelled)
@@ -27,7 +33,7 @@ public class ArcherSpawner : MonoBehaviour, IUnitCardSpawner
         if (archerPrefab == null || energySystem == null)
         {
             Debug.LogWarning(
-                "ArcherSpawner: не всі поля підключені!"
+                "ArcherSpawner: РЅРµ РІСЃС– РїРѕР»СЏ РїС–РґРєР»СЋС‡РµРЅС–!"
             );
             return false;
         }
@@ -40,7 +46,7 @@ public class ArcherSpawner : MonoBehaviour, IUnitCardSpawner
 
         if (placementController == null)
         {
-            Debug.LogError("UnitPlacementController не знайдено!");
+            Debug.LogError("UnitPlacementController РЅРµ Р·РЅР°Р№РґРµРЅРѕ!");
             return false;
         }
 
@@ -53,7 +59,7 @@ public class ArcherSpawner : MonoBehaviour, IUnitCardSpawner
         );
     }
 
-    // Старий метод збережений.
+    // РЎС‚Р°СЂРёР№ РјРµС‚РѕРґ Р·Р±РµСЂРµР¶РµРЅРёР№.
     public void SpawnArcher()
     {
         if (archerPrefab == null ||
@@ -61,14 +67,14 @@ public class ArcherSpawner : MonoBehaviour, IUnitCardSpawner
             energySystem == null)
         {
             Debug.LogWarning(
-                "ArcherSpawner: не всі поля підключені!"
+                "ArcherSpawner: РЅРµ РІСЃС– РїРѕР»СЏ РїС–РґРєР»СЋС‡РµРЅС–!"
             );
             return;
         }
 
         if (!energySystem.SpendEnergy(energyCost))
         {
-            Debug.Log("Недостатньо енергії для Лучника!");
+            Debug.Log("РќРµРґРѕСЃС‚Р°С‚РЅСЊРѕ РµРЅРµСЂРіС–С— РґР»СЏ Р›СѓС‡РЅРёРєР°!");
             return;
         }
 

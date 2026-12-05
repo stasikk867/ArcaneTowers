@@ -49,6 +49,8 @@ public class CardDeckManager : MonoBehaviour
                 continue;
             }
 
+            SyncCardCost(card);
+
             Card capturedCard = card;
 
             card.button.onClick.RemoveAllListeners();
@@ -65,7 +67,7 @@ public class CardDeckManager : MonoBehaviour
     {
         if (actionInProgress)
         {
-            Debug.Log("Спочатку завершіть поточну дію!");
+            Debug.Log("РЎРїРѕС‡Р°С‚РєСѓ Р·Р°РІРµСЂС€С–С‚СЊ РїРѕС‚РѕС‡РЅСѓ РґС–СЋ!");
             return;
         }
 
@@ -86,7 +88,7 @@ public class CardDeckManager : MonoBehaviour
         if (energySystem.currentEnergy < selectedCard.energyCost)
         {
             Debug.Log(
-                "Недостатньо енергії для " + selectedCard.cardName
+                "РќРµРґРѕСЃС‚Р°С‚РЅСЊРѕ РµРЅРµСЂРіС–С— РґР»СЏ " + selectedCard.cardName
             );
             return;
         }
@@ -95,11 +97,11 @@ public class CardDeckManager : MonoBehaviour
             selectedCard.action.GetPersistentMethodName(0);
 
         Debug.Log(
-            "Вибрана картка: " + selectedCard.cardName +
-            " | Метод: " + methodName
+            "Р’РёР±СЂР°РЅР° РєР°СЂС‚РєР°: " + selectedCard.cardName +
+            " | РњРµС‚РѕРґ: " + methodName
         );
 
-        // FIREBALL І HEALING
+        // FIREBALL Р† HEALING
         if (methodName == "SelectFireball" ||
             methodName == "SelectHealing")
         {
@@ -108,7 +110,7 @@ public class CardDeckManager : MonoBehaviour
 
             if (spellController == null)
             {
-                Debug.LogError("SpellController не знайдено!");
+                Debug.LogError("SpellController РЅРµ Р·РЅР°Р№РґРµРЅРѕ!");
                 return;
             }
 
@@ -144,7 +146,7 @@ public class CardDeckManager : MonoBehaviour
             return;
         }
 
-        // Резервний варіант
+        // Р РµР·РµСЂРІРЅРёР№ РІР°СЂС–Р°РЅС‚
         float energyBefore = energySystem.currentEnergy;
 
         selectedCard.action.Invoke();
@@ -159,10 +161,42 @@ public class CardDeckManager : MonoBehaviour
         else
         {
             Debug.Log(
-                "Картка не була використана: " +
+                "РљР°СЂС‚РєР° РЅРµ Р±СѓР»Р° РІРёРєРѕСЂРёСЃС‚Р°РЅР°: " +
                 selectedCard.cardName
             );
         }
+    }
+
+    // Р’Р°СЂС‚С–СЃС‚СЊ РЅР° РєР°СЂС‚С†С– вЂ” РіРѕР»РѕРІРЅР°. РџРµСЂРµРґР°С”РјРѕ С—С— СЃРїР°РІРЅРµСЂСѓ
+    // Р°Р±Рѕ Р·Р°РєР»РёРЅР°РЅРЅСЋ, С‰РѕР± РЅРµ Р±СѓР»Рѕ СЂРѕР·Р±С–Р¶РЅРѕСЃС‚РµР№ (СЂР°РЅС–С€Рµ Р’РѕС—РЅ
+    // РїРѕРєР°Р·СѓРІР°РІ 3, Р° СЃРїРёСЃСѓРІР°РІ 4; Р”СЂРѕРЅ РїРѕРєР°Р·СѓРІР°РІ 4, Р° СЃРїРёСЃСѓРІР°РІ 3).
+    private void SyncCardCost(Card card)
+    {
+        if (card.action == null ||
+            card.action.GetPersistentEventCount() == 0)
+            return;
+
+        string methodName = card.action.GetPersistentMethodName(0);
+
+        if (methodName == "SelectFireball" || methodName == "SelectHealing")
+        {
+            SpellController spell = GetSpellController(card);
+
+            if (spell == null)
+                return;
+
+            if (methodName == "SelectFireball")
+                spell.fireballCost = card.energyCost;
+            else
+                spell.healingCost = card.energyCost;
+
+            return;
+        }
+
+        IUnitCardSpawner spawner = GetUnitCardSpawner(card);
+
+        if (spawner != null)
+            spawner.EnergyCost = card.energyCost;
     }
 
     private SpellController GetSpellController(Card card)
@@ -213,14 +247,14 @@ public class CardDeckManager : MonoBehaviour
 
         RefreshDeck();
 
-        Debug.Log("Картку використано: " + card.cardName);
+        Debug.Log("РљР°СЂС‚РєСѓ РІРёРєРѕСЂРёСЃС‚Р°РЅРѕ: " + card.cardName);
     }
 
     public void CancelCardAction()
     {
         actionInProgress = false;
 
-        Debug.Log("Дію картки скасовано.");
+        Debug.Log("Р”С–СЋ РєР°СЂС‚РєРё СЃРєР°СЃРѕРІР°РЅРѕ.");
     }
 
     private void RefreshDeck()

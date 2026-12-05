@@ -164,7 +164,7 @@ public class UnitCombat : MonoBehaviour
             : nearestAnyBuilding;
     }
 
-    // Відстань до поверхні Collider, а не до центру об'єкта.
+    // Р’С–РґСЃС‚Р°РЅСЊ РґРѕ РїРѕРІРµСЂС…РЅС– Collider, Р° РЅРµ РґРѕ С†РµРЅС‚СЂСѓ РѕР±'С”РєС‚Р°.
     private float GetDistanceToTarget(Transform target)
     {
         if (target == null)

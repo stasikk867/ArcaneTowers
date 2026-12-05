@@ -1898,7 +1898,7 @@ MonoBehaviour:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 367648632}
-  m_Enabled: 1
+  m_Enabled: 0
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 6c6817b59447c23498f188178b43c315, type: 3}
   m_Name: 
@@ -3446,7 +3446,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::BuildingAttack
   damage: 100
   attackRange: 5
-  attackCooldown: 1.5
+  attackCooldown: 1.4
   isPlayerBuilding: 1
   attacksGround: 1
   attacksAir: 1
@@ -4227,7 +4227,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::BuildingHealth
   maxHealth: 3000
-  isMainCastle: 0
+  isMainCastle: 1
   healthBar: {fileID: 0}
 --- !u!114 &843638755
 MonoBehaviour:
@@ -4243,7 +4243,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::BuildingAttack
   damage: 100
   attackRange: 5
-  attackCooldown: 1
+  attackCooldown: 1.2
   isPlayerBuilding: 0
   attacksGround: 1
   attacksAir: 1
@@ -5113,7 +5113,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::BuildingAttack
   damage: 100
   attackRange: 5
-  attackCooldown: 1.5
+  attackCooldown: 1.4
   isPlayerBuilding: 0
   attacksGround: 1
   attacksAir: 1
@@ -7391,7 +7391,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::BuildingHealth
   maxHealth: 3000
-  isMainCastle: 0
+  isMainCastle: 1
   healthBar: {fileID: 0}
 --- !u!114 &1590792574
 MonoBehaviour:
@@ -7407,7 +7407,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::BuildingAttack
   damage: 100
   attackRange: 5
-  attackCooldown: 1.5
+  attackCooldown: 1.2
   isPlayerBuilding: 1
   attacksGround: 1
   attacksAir: 1
@@ -8206,7 +8206,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::BuildingAttack
   damage: 100
   attackRange: 5
-  attackCooldown: 1
+  attackCooldown: 1.4
   isPlayerBuilding: 0
   attacksGround: 1
   attacksAir: 1
@@ -8496,8 +8496,8 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::BuildingAttack
   damage: 100
   attackRange: 5
-  attackCooldown: 1.5
-  isPlayerBuilding: 0
+  attackCooldown: 1.4
+  isPlayerBuilding: 1
   attacksGround: 1
   attacksAir: 1
   attacksBuildings: 0

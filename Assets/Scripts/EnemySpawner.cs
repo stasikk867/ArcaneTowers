@@ -31,7 +31,7 @@ public class EnemySpawner : MonoBehaviour
         if (enemyPrefab == null || spawnPoint == null)
         {
             Debug.LogWarning(
-                "EnemySpawner: не всі поля підключені!"
+                "EnemySpawner: РЅРµ РІСЃС– РїРѕР»СЏ РїС–РґРєР»СЋС‡РµРЅС–!"
             );
             return;
         }
@@ -45,7 +45,7 @@ public class EnemySpawner : MonoBehaviour
         spawnedEnemies++;
 
         Debug.Log(
-            "Створено ворожого воїна: " +
+            "РЎС‚РІРѕСЂРµРЅРѕ РІРѕСЂРѕР¶РѕРіРѕ РІРѕС—РЅР°: " +
             spawnedEnemies + " / " + maxEnemies
         );
     }

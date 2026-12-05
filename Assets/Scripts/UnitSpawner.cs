@@ -10,6 +10,12 @@ public class UnitSpawner : MonoBehaviour, IUnitCardSpawner
 
     public int energyCost = 3;
 
+    public int EnergyCost
+    {
+        get => energyCost;
+        set => energyCost = value;
+    }
+
     [Header("Placement")]
     public UnitPlacementController placementController;
 
@@ -19,14 +25,14 @@ public class UnitSpawner : MonoBehaviour, IUnitCardSpawner
             placementController = FindFirstObjectByType<UnitPlacementController>();
     }
 
-    // Метод для карток гравця.
+    // РњРµС‚РѕРґ РґР»СЏ РєР°СЂС‚РѕРє РіСЂР°РІС†СЏ.
     public bool BeginCardPlacement(
         Action onSuccess,
         Action onCancelled)
     {
         if (unitPrefab == null || energySystem == null)
         {
-            Debug.LogWarning("UnitSpawner: не всі поля підключені!");
+            Debug.LogWarning("UnitSpawner: РЅРµ РІСЃС– РїРѕР»СЏ РїС–РґРєР»СЋС‡РµРЅС–!");
             return false;
         }
 
@@ -38,7 +44,7 @@ public class UnitSpawner : MonoBehaviour, IUnitCardSpawner
 
         if (placementController == null)
         {
-            Debug.LogError("UnitPlacementController не знайдено!");
+            Debug.LogError("UnitPlacementController РЅРµ Р·РЅР°Р№РґРµРЅРѕ!");
             return false;
         }
 
@@ -51,20 +57,20 @@ public class UnitSpawner : MonoBehaviour, IUnitCardSpawner
         );
     }
 
-    // Старий метод збережений для AI та інших скриптів.
+    // РЎС‚Р°СЂРёР№ РјРµС‚РѕРґ Р·Р±РµСЂРµР¶РµРЅРёР№ РґР»СЏ AI С‚Р° С–РЅС€РёС… СЃРєСЂРёРїС‚С–РІ.
     public void SpawnUnit()
     {
         if (unitPrefab == null ||
             spawnPoint == null ||
             energySystem == null)
         {
-            Debug.LogWarning("UnitSpawner: не всі поля підключені!");
+            Debug.LogWarning("UnitSpawner: РЅРµ РІСЃС– РїРѕР»СЏ РїС–РґРєР»СЋС‡РµРЅС–!");
             return;
         }
 
         if (!energySystem.SpendEnergy(energyCost))
         {
-            Debug.Log("Недостатньо енергії!");
+            Debug.Log("РќРµРґРѕСЃС‚Р°С‚РЅСЊРѕ РµРЅРµСЂРіС–С—!");
             return;
         }
 

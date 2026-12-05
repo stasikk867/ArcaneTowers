@@ -25,7 +25,7 @@ public class LaneRoute : MonoBehaviour
 
         unitTeam = team;
 
-        // ��������� ������ �� ���������� ������.
+        // Визначаємо дорогу за найближчим мостом.
         LaneX = Mathf.Abs(transform.position.x - leftBridgeX) <=
                 Mathf.Abs(transform.position.x - rightBridgeX)
             ? leftBridgeX

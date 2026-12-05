@@ -77,7 +77,7 @@ public class SpellController : MonoBehaviour
 
         if (energySystem.currentEnergy < cost)
         {
-            Debug.Log("Íåäîñòàòíüî åíåðã³¿ äëÿ çàêëèíàííÿ!");
+            Debug.Log("ÐÐµÐ´Ð¾ÑÑ‚Ð°Ñ‚Ð½ÑŒÐ¾ ÐµÐ½ÐµÑ€Ð³Ñ–Ñ— Ð´Ð»Ñ Ð·Ð°ÐºÐ»Ð¸Ð½Ð°Ð½Ð½Ñ!");
             cancelCallback?.Invoke();
             return;
         }
@@ -114,7 +114,7 @@ public class SpellController : MonoBehaviour
 
         callback?.Invoke();
 
-        Debug.Log("Çàêëèíàííÿ ñêàñîâàíî.");
+        Debug.Log("Ð—Ð°ÐºÐ»Ð¸Ð½Ð°Ð½Ð½Ñ ÑÐºÐ°ÑÐ¾Ð²Ð°Ð½Ð¾.");
     }
 
     private void CastAtCursor()
@@ -171,7 +171,7 @@ public class SpellController : MonoBehaviour
         callback?.Invoke();
     }
 
-    // Ïóáë³÷í³ ìåòîäè äëÿ AI
+    // ÐŸÑƒÐ±Ð»Ñ–Ñ‡Ð½Ñ– Ð¼ÐµÑ‚Ð¾Ð´Ð¸ Ð´Ð»Ñ AI
 
     public bool CastFireballForTeam(
         Vector3 position,
@@ -184,7 +184,7 @@ public class SpellController : MonoBehaviour
 
         ApplyFireball(position, casterIsPlayer);
 
-        Debug.Log("AI àáî ãðàâåöü çàñòîñóâàâ Fireball.");
+        Debug.Log("AI Ð°Ð±Ð¾ Ð³Ñ€Ð°Ð²ÐµÑ†ÑŒ Ð·Ð°ÑÑ‚Ð¾ÑÑƒÐ²Ð°Ð² Fireball.");
 
         return true;
     }
@@ -200,7 +200,7 @@ public class SpellController : MonoBehaviour
 
         ApplyHealing(position, casterIsPlayer);
 
-        Debug.Log("AI àáî ãðàâåöü çàñòîñóâàâ Healing.");
+        Debug.Log("AI Ð°Ð±Ð¾ Ð³Ñ€Ð°Ð²ÐµÑ†ÑŒ Ð·Ð°ÑÑ‚Ð¾ÑÑƒÐ²Ð°Ð² Healing.");
 
         return true;
     }
@@ -276,7 +276,7 @@ public class SpellController : MonoBehaviour
             affected++;
         }
 
-        Debug.Log("Fireball: ö³ëåé óðàæåíî — " + affected);
+        Debug.Log("Fireball: Ñ†Ñ–Ð»ÐµÐ¹ ÑƒÑ€Ð°Ð¶ÐµÐ½Ð¾ â€” " + affected);
     }
 
     private void ApplyHealing(
@@ -316,6 +316,6 @@ public class SpellController : MonoBehaviour
                 healed++;
         }
 
-        Debug.Log("Healing: âèë³êóâàíî þí³ò³â — " + healed);
+        Debug.Log("Healing: Ð²Ð¸Ð»Ñ–ÐºÑƒÐ²Ð°Ð½Ð¾ ÑŽÐ½Ñ–Ñ‚Ñ–Ð² â€” " + healed);
     }
 }
