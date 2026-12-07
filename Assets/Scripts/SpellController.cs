@@ -255,7 +255,7 @@ public class SpellController : MonoBehaviour
     {
         SpellVfx.Frost(position, frostRadius);
 
-        foreach (UnitTeam unit in FindObjectsByType<UnitTeam>())
+        foreach (UnitTeam unit in UnitTeam.Snapshot())
         {
             if (unit == null || unit.isPlayerUnit == casterIsPlayer) continue;
             if (!IsInsideRadius(unit.transform.position, position, frostRadius)) continue;
@@ -267,7 +267,7 @@ public class SpellController : MonoBehaviour
             UnitStatus.Freeze(unit.gameObject, frostDuration);
         }
 
-        foreach (BuildingHealth building in FindObjectsByType<BuildingHealth>())
+        foreach (BuildingHealth building in BuildingHealth.Snapshot())
         {
             if (building == null || building.IsDestroyed) continue;
             BuildingTeam team = building.GetComponent<BuildingTeam>();
@@ -337,7 +337,7 @@ public class SpellController : MonoBehaviour
         int affected = 0;
 
         UnitTeam[] units =
-            FindObjectsByType<UnitTeam>();
+            UnitTeam.Snapshot();
 
         foreach (UnitTeam unit in units)
         {
@@ -362,7 +362,7 @@ public class SpellController : MonoBehaviour
         }
 
         BuildingHealth[] buildings =
-            FindObjectsByType<BuildingHealth>();
+            BuildingHealth.Snapshot();
 
         foreach (BuildingHealth building in buildings)
         {
@@ -398,7 +398,7 @@ public class SpellController : MonoBehaviour
         int healed = 0;
 
         UnitTeam[] units =
-            FindObjectsByType<UnitTeam>();
+            UnitTeam.Snapshot();
 
         foreach (UnitTeam unit in units)
         {

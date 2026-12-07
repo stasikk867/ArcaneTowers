@@ -326,7 +326,21 @@ public class UnitVisuals : MonoBehaviour
             return;
         }
 
-        string state = attackAnim > 0.05f ? currentState : (moving ? "Walk" : "Idle");
+        // Важкі кроки голема здіймають пил.
+        if (moving && Time.time >= nextStepDust)
+        {
+            nextStepDust = Time.time + 0.45f;
+            VfxLibrary.Emit(transform.position + Vector3.up * 0.05f, new VfxLibrary.Burst
+            {
+                count = 4, lifetime = new Vector2(0.4f, 0.7f), speed = new Vector2(0.2f, 0.5f),
+                size = new Vector2(0.15f, 0.25f), startColor = new Color(0.7f, 0.65f, 0.55f, 0.4f),
+                endColor = new Color(0.6f, 0.6f, 0.6f, 0f), additive = false, texture = VfxLibrary.Smoke,
+                sizeEnd = 1.6f, radius = 0.2f
+            });
+        }
+
+        // Анімацію удару доводимо до кінця, а не обриваємо через 0.25 с.
+        string state = Time.time < attackHoldUntil ? currentState : (moving ? "Walk" : "Idle");
 
         if (state != currentState)
             CrossFade(state);
@@ -376,7 +390,12 @@ public class UnitVisuals : MonoBehaviour
         }
 
         if (animator != null && !hasDroneParams)
+        {
             CrossFade(Random.value > 0.5f ? "Attack01" : "Attack02");
+            attackHoldUntil = Time.time + 0.95f;
+            if (target != null)
+                StartCoroutine(HeavySlam(target));
+        }
 
         bool ranged = combat != null && combat.usesProjectile;
         GameAudio.Play(ranged ? GameAudio.Sfx.Bow : GameAudio.Sfx.Sword, transform.position);
@@ -390,6 +409,38 @@ public class UnitVisuals : MonoBehaviour
                 team != null && !team.isPlayerUnit);
         }
     }
+
+    // Удар голема: у момент, коли кулак "дістає" ціль — пил, уламки, тремтіння.
+    private IEnumerator HeavySlam(Transform target)
+    {
+        yield return new WaitForSeconds(0.38f);
+        if (dead || target == null) yield break;
+
+        Vector3 dir = target.position - transform.position;
+        dir.y = 0f;
+        Collider c = target.GetComponentInChildren<Collider>();
+        Vector3 hit = c != null ? c.ClosestPoint(transform.position + Vector3.up * 0.5f) : transform.position + dir.normalized * 0.6f;
+        Vector3 ground = new Vector3(hit.x, VfxLibrary.GroundY(hit), hit.z);
+
+        VfxLibrary.GroundDecal(ground, 0.7f, VfxLibrary.Ring, new Color(0.9f, 0.8f, 0.6f, 0.8f), 0.4f, 1.6f, true);
+        VfxLibrary.Emit(ground + Vector3.up * 0.15f, new VfxLibrary.Burst
+        {
+            count = 14, lifetime = new Vector2(0.5f, 0.9f), speed = new Vector2(0.6f, 1.6f),
+            size = new Vector2(0.25f, 0.45f), startColor = new Color(0.72f, 0.66f, 0.56f, 0.6f),
+            endColor = new Color(0.6f, 0.6f, 0.6f, 0f), additive = false, texture = VfxLibrary.Smoke,
+            sizeEnd = 1.8f, drag = 2f, shape = ParticleSystemShapeType.Hemisphere, radius = 0.2f
+        });
+        VfxLibrary.Emit(hit, new VfxLibrary.Burst
+        {
+            count = 10, lifetime = new Vector2(0.4f, 0.8f), speed = new Vector2(1.5f, 3f),
+            size = new Vector2(0.05f, 0.1f), startColor = new Color(0.5f, 0.45f, 0.4f),
+            endColor = new Color(0.4f, 0.4f, 0.4f, 0f), additive = false, gravity = 1.5f, radius = 0.1f
+        });
+        CameraShake.Shake(0.08f, 0.2f);
+    }
+
+    private float nextStepDust;
+    private float attackHoldUntil;
 
     private void HandleDamaged(int amount)
     {

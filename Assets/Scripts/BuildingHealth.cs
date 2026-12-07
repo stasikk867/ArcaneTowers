@@ -21,8 +21,21 @@ public class BuildingHealth : MonoBehaviour
 
     public static event Action<BuildingHealth> OnBuildingDestroyed;
 
+    // Реєстр будівель (замість FindObjectsByType у кожному кадрі).
+    private static readonly System.Collections.Generic.List<BuildingHealth> all =
+        new System.Collections.Generic.List<BuildingHealth>();
+
+    public static BuildingHealth[] Snapshot() => all.ToArray();
+
+    private void OnEnable() => all.Add(this);
+    private void OnDisable() => all.Remove(this);
+
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-    private static void ResetStatics() => OnBuildingDestroyed = null;
+    private static void ResetStatics()
+    {
+        OnBuildingDestroyed = null;
+        all.Clear();
+    }
 
     // Подія для ефектів влучання (тремтіння, пил, числа шкоди).
     public event Action<int> OnDamaged;

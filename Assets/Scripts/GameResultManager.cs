@@ -25,6 +25,12 @@ public class GameResultManager : MonoBehaviour
 
     private bool matchEnded;
 
+    // Запасний підрахунок веж (не залежить лише від події руйнування).
+    private readonly System.Collections.Generic.List<BuildingHealth> trackedTowers =
+        new System.Collections.Generic.List<BuildingHealth>();
+    private readonly System.Collections.Generic.List<bool> trackedIsPlayer =
+        new System.Collections.Generic.List<bool>();
+
     public bool MatchEnded => matchEnded;
     public string LastResult { get; private set; } = "";
     public int DestroyedPlayerTowers => destroyedPlayerTowers;
@@ -54,6 +60,8 @@ public class GameResultManager : MonoBehaviour
 
         Time.timeScale = 1f;
 
+        TrackBuildings();
+
         if (resultText != null)
             resultText.text = "";
 
@@ -67,6 +75,8 @@ public class GameResultManager : MonoBehaviour
 
         if (matchEnded)
             return;
+
+        RecountTowers();
 
         // Player castle destroyed
         if (playerCastle == null || playerCastle.IsDestroyed)
@@ -88,6 +98,43 @@ public class GameResultManager : MonoBehaviour
         {
             DetermineWinner();
         }
+    }
+
+    private void TrackBuildings()
+    {
+        trackedTowers.Clear();
+        trackedIsPlayer.Clear();
+
+        foreach (BuildingHealth b in BuildingHealth.Snapshot())
+        {
+            if (b == null) continue;
+            BuildingTeam team = b.GetComponent<BuildingTeam>();
+            if (team == null) continue;
+
+            if (b.isMainCastle)
+            {
+                // Якщо посилання в Inspector загубилось — знаходимо замок самі.
+                if (team.isPlayerBuilding && playerCastle == null) playerCastle = b;
+                if (!team.isPlayerBuilding && enemyCastle == null) enemyCastle = b;
+                continue;
+            }
+
+            trackedTowers.Add(b);
+            trackedIsPlayer.Add(team.isPlayerBuilding);
+        }
+    }
+
+    private void RecountTowers()
+    {
+        int p = 0, e = 0;
+        for (int i = 0; i < trackedTowers.Count; i++)
+        {
+            BuildingHealth b = trackedTowers[i];
+            if (b != null && !b.IsDestroyed) continue;
+            if (trackedIsPlayer[i]) p++; else e++;
+        }
+        destroyedPlayerTowers = Mathf.Max(destroyedPlayerTowers, p);
+        destroyedEnemyTowers = Mathf.Max(destroyedEnemyTowers, e);
     }
 
     private void SetupHealthBar(Slider bar, int maxHealth)
@@ -128,16 +175,8 @@ public class GameResultManager : MonoBehaviour
         if (team == null)
             return;
 
-        // Player tower destroyed
-        if (team.isPlayerBuilding)
-        {
-            destroyedPlayerTowers++;
-        }
-        // Enemy tower destroyed
-        else
-        {
-            destroyedEnemyTowers++;
-        }
+        // Поточний стан веж (RecountTowers не рахує двічі ту саму вежу).
+        RecountTowers();
 
         Debug.Log(
             "Towers destroyed | Player: " +
@@ -192,7 +231,7 @@ public class GameResultManager : MonoBehaviour
         int totalHealth = 0;
 
         BuildingHealth[] buildings =
-            FindObjectsByType<BuildingHealth>();
+            BuildingHealth.Snapshot();
 
         foreach (BuildingHealth building in buildings)
         {

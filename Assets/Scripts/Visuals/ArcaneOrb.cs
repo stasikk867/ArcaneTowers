@@ -8,7 +8,7 @@ public static class SplashDamage
     {
         int hits = 0;
 
-        foreach (UnitTeam unit in Object.FindObjectsByType<UnitTeam>())
+        foreach (UnitTeam unit in UnitTeam.Snapshot())
         {
             if (unit == null || unit.isPlayerUnit == attackerIsPlayer) continue;
             if (unit.isFlying && !air) continue;
@@ -23,7 +23,7 @@ public static class SplashDamage
 
         if (buildings)
         {
-            foreach (BuildingHealth b in Object.FindObjectsByType<BuildingHealth>())
+            foreach (BuildingHealth b in BuildingHealth.Snapshot())
             {
                 if (b == null || b.IsDestroyed) continue;
                 BuildingTeam t = b.GetComponent<BuildingTeam>();

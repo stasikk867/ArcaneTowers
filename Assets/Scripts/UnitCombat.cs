@@ -28,6 +28,7 @@ public class UnitCombat : MonoBehaviour
     public Transform projectileSpawnPoint;
 
     private float nextAttackTime;
+    private float nextSearchTime;
 
     // Подія атаки: використовується анімацією та звуком.
     public event Action<Transform> OnAttack;
@@ -55,10 +56,17 @@ public class UnitCombat : MonoBehaviour
         if (UnitStatus.IsFrozenObject(this))
             return;
 
+        // Пошук цілі не частіше, ніж 10 разів на секунду (продуктивність).
+        if (Time.time < nextSearchTime)
+            return;
+
         Transform target = FindTarget();
 
         if (target == null)
+        {
+            nextSearchTime = Time.time + 0.1f;
             return;
+        }
 
         float distance = GetDistanceToTarget(target);
 
@@ -71,6 +79,14 @@ public class UnitCombat : MonoBehaviour
 
     private Transform FindTarget()
     {
+        // Атакуємо ту саму ціль, до якої йде юніт (раніше рух і атака могли
+        // обрати різні будівлі — юніт зупинявся й нікого не бив).
+        UnitMovement movement = GetComponent<UnitMovement>();
+        Transform moveTarget = movement != null ? movement.CurrentTarget : null;
+        if (moveTarget != null && IsAllowedTarget(moveTarget) &&
+            GetDistanceToTarget(moveTarget) <= attackRange)
+            return moveTarget;
+
         if (attacksBuildingsOnly)
             return attacksBuildings ? FindNearestEnemyBuilding() : null;
 
@@ -85,9 +101,30 @@ public class UnitCombat : MonoBehaviour
         return null;
     }
 
+    private bool IsAllowedTarget(Transform t)
+    {
+        UnitTeam unit = t.GetComponent<UnitTeam>();
+        if (unit != null)
+        {
+            if (attacksBuildingsOnly || unit.isPlayerUnit == myTeam.isPlayerUnit) return false;
+            if (unit.isFlying ? !attacksAir : !attacksGround) return false;
+            UnitHealth h = unit.GetComponent<UnitHealth>();
+            return h != null && !h.IsDestroyed;
+        }
+
+        BuildingHealth b = t.GetComponent<BuildingHealth>();
+        if (b != null && attacksBuildings && !b.IsDestroyed)
+        {
+            BuildingTeam team = b.GetComponent<BuildingTeam>();
+            return team != null && team.isPlayerBuilding != myTeam.isPlayerUnit;
+        }
+
+        return false;
+    }
+
     private Transform FindNearestEnemyUnit()
     {
-        UnitTeam[] units = FindObjectsByType<UnitTeam>();
+        UnitTeam[] units = UnitTeam.Snapshot();
 
         Transform nearestTarget = null;
         float nearestDistance = attackRange;
@@ -129,7 +166,7 @@ public class UnitCombat : MonoBehaviour
 
     private Transform FindNearestEnemyBuilding()
     {
-        BuildingHealth[] buildings = FindObjectsByType<BuildingHealth>();
+        BuildingHealth[] buildings = BuildingHealth.Snapshot();
 
         Transform nearestLaneBuilding = null;
         float nearestLaneDistance = Mathf.Infinity;

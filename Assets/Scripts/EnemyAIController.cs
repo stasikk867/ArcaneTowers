@@ -581,7 +581,7 @@ public class EnemyAIController : MonoBehaviour
         aiBuildings.Clear();
         playerBuildings.Clear();
 
-        foreach (UnitTeam unit in FindObjectsByType<UnitTeam>())
+        foreach (UnitTeam unit in UnitTeam.Snapshot())
         {
             UnitHealth h = unit.GetComponent<UnitHealth>();
             if (h == null || h.IsDestroyed) continue;
@@ -590,7 +590,7 @@ public class EnemyAIController : MonoBehaviour
             else aiUnits.Add(unit);
         }
 
-        foreach (BuildingHealth b in FindObjectsByType<BuildingHealth>())
+        foreach (BuildingHealth b in BuildingHealth.Snapshot())
         {
             if (b.IsDestroyed) continue;
 

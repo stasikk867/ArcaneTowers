@@ -20,6 +20,8 @@ public class UnitMovement : MonoBehaviour
     private LaneRoute laneRoute;
 
     private Transform currentTarget;
+
+    public Transform CurrentTarget => currentTarget;
     private float nextTargetRefresh;
     private float targetHeight;
 
@@ -257,7 +259,7 @@ public class UnitMovement : MonoBehaviour
             return null;
 
         UnitTeam[] units =
-            FindObjectsByType<UnitTeam>();
+            UnitTeam.Snapshot();
 
         Transform nearest = null;
         float nearestDistance = detectionRange;
@@ -302,7 +304,7 @@ public class UnitMovement : MonoBehaviour
     private Transform FindNearestEnemyBuilding()
     {
         BuildingHealth[] buildings =
-            FindObjectsByType<BuildingHealth>();
+            BuildingHealth.Snapshot();
 
         Transform nearestLaneBuilding = null;
         float nearestLaneDistance = Mathf.Infinity;
@@ -355,8 +357,10 @@ public class UnitMovement : MonoBehaviour
 
         Vector3 targetPoint = GetClosestTargetPoint(target);
 
+        // До будівель підходимо ближче (щоб удар голема/воїна виглядав природно).
+        bool isBuilding = target.GetComponent<BuildingHealth>() != null;
         float desiredDistance = myCombat != null
-            ? myCombat.attackRange * 0.85f
+            ? myCombat.attackRange * (isBuilding ? 0.5f : 0.85f)
             : stopDistance;
 
         float distance = HorizontalDistance(

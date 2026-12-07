@@ -77,6 +77,77 @@ public static class UiArt
         return s;
     }
 
+    // Промені світла (для сяйва за емблемою в меню).
+    public static Sprite Rays()
+    {
+        if (cache.TryGetValue("rays", out Sprite s) && s != null) return s;
+        const int size = 256;
+        Texture2D tex = NewTex(size);
+        Color[] px = new Color[size * size];
+        for (int y = 0; y < size; y++)
+            for (int x = 0; x < size; x++)
+            {
+                Vector2 p = new Vector2((x + 0.5f) / size * 2f - 1f, (y + 0.5f) / size * 2f - 1f);
+                float r = p.magnitude;
+                float a = Mathf.Atan2(p.y, p.x);
+                float ray = Mathf.Pow(Mathf.Abs(Mathf.Cos(a * 8f)), 12f);
+                float fall = Mathf.Clamp01(1f - r);
+                px[y * size + x] = new Color(1f, 1f, 1f, (ray * 0.8f + 0.25f) * fall * fall);
+            }
+        tex.SetPixels(px);
+        tex.Apply();
+        s = Sprite.Create(tex, new Rect(0, 0, size, size), new Vector2(0.5f, 0.5f));
+        cache["rays"] = s;
+        return s;
+    }
+
+    // Маленькі білі гліфи для кнопок меню.
+    public enum Glyph { Play, Cards, Book, Exit, Swords }
+
+    public static Sprite GetGlyph(Glyph g)
+    {
+        string key = "glyph" + g;
+        if (cache.TryGetValue(key, out Sprite s) && s != null) return s;
+
+        const int size = 64;
+        Texture2D tex = NewTex(size);
+        Color[] px = new Color[size * size];
+        for (int y = 0; y < size; y++)
+            for (int x = 0; x < size; x++)
+            {
+                Vector2 p = new Vector2((x + 0.5f) / size * 2f - 1f, (y + 0.5f) / size * 2f - 1f);
+                float d = 10f;
+                switch (g)
+                {
+                    case Glyph.Play:
+                        d = Tri(Rotate(p - new Vector2(0.08f, 0f), -90f), 0.62f, 1.1f);
+                        break;
+                    case Glyph.Cards:
+                        d = Mathf.Min(RoundBox(Rotate(p - new Vector2(-0.18f, 0f), 12f), new Vector2(0.32f, 0.5f), 0.08f),
+                                      RoundBox(Rotate(p - new Vector2(0.18f, 0f), -12f), new Vector2(0.32f, 0.5f), 0.08f));
+                        break;
+                    case Glyph.Book:
+                        d = Mathf.Min(RoundBox(p - new Vector2(-0.3f, 0f), new Vector2(0.28f, 0.55f), 0.05f),
+                                      RoundBox(p - new Vector2(0.3f, 0f), new Vector2(0.28f, 0.55f), 0.05f));
+                        break;
+                    case Glyph.Exit:
+                        d = Mathf.Min(Box(Rotate(p, 45f), new Vector2(0.12f, 0.7f)), Box(Rotate(p, -45f), new Vector2(0.12f, 0.7f)));
+                        break;
+                    case Glyph.Swords:
+                        d = Mathf.Min(Box(Rotate(p, 45f), new Vector2(0.08f, 0.75f)), Box(Rotate(p, -45f), new Vector2(0.08f, 0.75f)));
+                        d = Mathf.Min(d, Box(Rotate(p - new Vector2(-0.38f, -0.38f), 45f), new Vector2(0.25f, 0.06f)));
+                        d = Mathf.Min(d, Box(Rotate(p - new Vector2(0.38f, -0.38f), -45f), new Vector2(0.25f, 0.06f)));
+                        break;
+                }
+                px[y * size + x] = new Color(1f, 1f, 1f, Mathf.Clamp01(0.5f - d * 32f));
+            }
+        tex.SetPixels(px);
+        tex.Apply();
+        s = Sprite.Create(tex, new Rect(0, 0, size, size), new Vector2(0.5f, 0.5f));
+        cache[key] = s;
+        return s;
+    }
+
     // ===================================================
     // ІКОНКИ КАРТ
     // ===================================================

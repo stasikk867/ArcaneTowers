@@ -30,6 +30,9 @@ public class MainMenuController : MonoBehaviour
     private CanvasGroup group;
     private TMP_Text title;
     private Image emblem;
+    private Image rays;
+    private readonly List<RectTransform> sparks = new List<RectTransform>();
+    private readonly List<Vector3> sparkSeeds = new List<Vector3>();
     private TMP_Text titleShadow;
     private Image panel;
     private readonly Image[] difficultyButtons = new Image[3];
@@ -115,6 +118,21 @@ public class MainMenuController : MonoBehaviour
         Anchor(bottom.rectTransform, new Vector2(0f, 0f), new Vector2(1f, 0.6f));
         bottom.rectTransform.localScale = new Vector3(1f, -1f, 1f);
 
+        // Промені світла, що повільно обертаються за емблемою.
+        rays = Img(root, UiArt.Rays(), new Color(1f, 0.8f, 1f, 0.35f));
+        Place(rays.rectTransform, new Vector2(0.5f, 1f), new Vector2(0f, 60f), new Vector2(520f, 520f));
+        rays.rectTransform.pivot = new Vector2(0.5f, 0.5f);
+        rays.rectTransform.anchoredPosition = new Vector2(0f, -90f);
+
+        // Магічні іскри, що піднімаються вгору по всьому екрану.
+        for (int i = 0; i < 28; i++)
+        {
+            Image spark = Img(root, VfxLibrary.SoftCircleSprite, new Color(1f, 0.85f, 0.55f, 0.6f));
+            Place(spark.rectTransform, new Vector2(0f, 0f), Vector2.zero, Vector2.one * Random.Range(6f, 16f));
+            sparks.Add(spark.rectTransform);
+            sparkSeeds.Add(new Vector3(Random.Range(0f, 1920f), Random.Range(0f, 1080f), Random.Range(25f, 70f)));
+        }
+
         // Емблема-кристал над назвою.
         emblem = Img(root, UiArt.GetIcon(UiArt.Icon.Crystal), Color.white);
         Place(emblem.rectTransform, new Vector2(0.5f, 1f), new Vector2(0f, -30f), new Vector2(120f, 120f));
@@ -148,7 +166,7 @@ public class MainMenuController : MonoBehaviour
         outline.effectColor = new Color(1f, 0.8f, 0.4f, 0.85f);
         outline.effectDistance = new Vector2(2.5f, -2.5f);
 
-        MakeButton("ГРАТИ", new Color(0.22f, 0.62f, 0.3f), new Vector2(0f, 150f), new Vector2(480f, 100f), 50, OnPlay, pr, new Vector2(0.5f, 0.5f));
+        AddGlyph(MakeButton("ГРАТИ", new Color(0.22f, 0.62f, 0.3f), new Vector2(0f, 150f), new Vector2(480f, 100f), 50, OnPlay, pr, new Vector2(0.5f, 0.5f)), UiArt.Glyph.Play, 44f);
 
         TMP_Text diffTitle = Txt(pr, "СКЛАДНІСТЬ", 20, new Color(1f, 1f, 1f, 0.55f));
         diffTitle.characterSpacing = 8f;
@@ -162,7 +180,7 @@ public class MainMenuController : MonoBehaviour
             difficultyButtons[i] = t.transform.parent.GetComponent<Image>();
         }
 
-        MakeButton("ДЕМО: AI проти AI", new Color(0.45f, 0.25f, 0.6f), new Vector2(0f, -60f), new Vector2(480f, 72f), 30, OnDemo, pr, new Vector2(0.5f, 0.5f));
+        AddGlyph(MakeButton("ДЕМО: AI проти AI", new Color(0.45f, 0.25f, 0.6f), new Vector2(0f, -60f), new Vector2(480f, 72f), 30, OnDemo, pr, new Vector2(0.5f, 0.5f)), UiArt.Glyph.Swords, 34f);
         MakeButton("ЯК ГРАТИ", new Color(0.3f, 0.3f, 0.38f), new Vector2(-160f, -152f), new Vector2(150f, 64f), 24, OnRules, pr, new Vector2(0.5f, 0.5f));
         MakeButton("КОЛОДА", new Color(0.62f, 0.45f, 0.15f), new Vector2(0f, -152f), new Vector2(150f, 64f), 24, OnDeck, pr, new Vector2(0.5f, 0.5f));
         MakeButton("ВИХІД", new Color(0.55f, 0.22f, 0.22f), new Vector2(160f, -152f), new Vector2(150f, 64f), 24, OnQuit, pr, new Vector2(0.5f, 0.5f));
@@ -425,6 +443,29 @@ public class MainMenuController : MonoBehaviour
             panel.rectTransform.anchoredPosition = new Vector2(0f, -70f - (1f - e) * 80f);
             deckStrip.anchoredPosition = new Vector2(0f, 52f - (1f - e) * 60f);
 
+            rays.rectTransform.localRotation = Quaternion.Euler(0f, 0f, Time.unscaledTime * 8f);
+            rays.color = new Color(1f, 0.8f, 1f, 0.25f + Mathf.Sin(Time.unscaledTime * 1.5f) * 0.08f);
+
+            for (int i = 0; i < sparks.Count; i++)
+            {
+                Vector3 sd = sparkSeeds[i];
+                float y = Mathf.Repeat(sd.y + Time.unscaledTime * sd.z, 1180f) - 50f;
+                float x = sd.x + Mathf.Sin(Time.unscaledTime * 0.7f + i) * 20f;
+                sparks[i].anchoredPosition = new Vector2(x, y) * (root.rect.width / 1920f);
+                Image im = sparks[i].GetComponent<Image>();
+                im.color = new Color(1f, 0.85f, 0.55f, 0.15f + 0.45f * Mathf.Sin(y / 1180f * Mathf.PI));
+            }
+
+            // Блиск, що пробігає по назві.
+            float sweep = Mathf.Repeat(Time.unscaledTime * 0.35f, 1.6f) - 0.3f;
+            Color hi = new Color(1f, 1f, 0.92f);
+            Color top = new Color(1f, 0.95f, 0.65f);
+            Color bottom = new Color(1f, 0.55f, 0.15f);
+            float l = Mathf.Clamp01(1f - Mathf.Abs(sweep - 0.1f) * 3f);
+            float r = Mathf.Clamp01(1f - Mathf.Abs(sweep - 0.9f) * 3f);
+            title.colorGradient = new VertexGradient(Color.Lerp(top, hi, l), Color.Lerp(top, hi, r),
+                Color.Lerp(bottom, hi, l * 0.6f), Color.Lerp(bottom, hi, r * 0.6f));
+
             emblem.rectTransform.localRotation = Quaternion.Euler(0f, 0f, Mathf.Sin(Time.unscaledTime * 1.2f) * 6f);
             emblem.rectTransform.localScale = Vector3.one * (1f + Mathf.Sin(Time.unscaledTime * 2.4f) * 0.05f) * e;
         }
@@ -664,6 +705,14 @@ public class MainMenuController : MonoBehaviour
         AddTrigger(trigger, EventTriggerType.PointerExit, () => rt.localScale = Vector3.one);
 
         return t;
+    }
+
+    // Іконка-гліф ліворуч від тексту кнопки.
+    private void AddGlyph(TMP_Text label, UiArt.Glyph glyph, float size)
+    {
+        RectTransform button = (RectTransform)label.transform.parent;
+        Image g = Img(button, UiArt.GetGlyph(glyph), new Color(1f, 1f, 1f, 0.9f));
+        Place(g.rectTransform, new Vector2(0f, 0.5f), new Vector2(size * 0.5f + 26f, 0f), new Vector2(size, size));
     }
 
     private static void AddTrigger(EventTrigger trigger, EventTriggerType type, System.Action action)

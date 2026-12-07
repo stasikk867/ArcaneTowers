@@ -500,7 +500,7 @@ public class HudController : MonoBehaviour
     // Смуги HP над баштами й фортецями (з числом HP).
     private void BuildBuildingBars()
     {
-        foreach (BuildingHealth b in FindObjectsByType<BuildingHealth>())
+        foreach (BuildingHealth b in BuildingHealth.Snapshot())
         {
             BuildingTeam t = b.GetComponent<BuildingTeam>();
             bool player = t == null || t.isPlayerBuilding;
@@ -540,8 +540,23 @@ public class HudController : MonoBehaviour
     private CanvasGroup group;
     private bool menuWasOpen;
 
+    private float diagNext;
+    private int diagFrames;
+
     private void Update()
     {
+#if UNITY_EDITOR
+        // Діагностика продуктивності (лише в Editor): FPS і кількість юнітів.
+        diagFrames++;
+        if (Time.unscaledTime >= diagNext)
+        {
+            if (diagNext > 0f)
+                Debug.Log("DIAG fps=" + (diagFrames / 10f).ToString("0") + " units=" + UnitTeam.Snapshot().Length +
+                          " time=" + (timer != null ? timer.timeRemaining.ToString("0") : "?"));
+            diagNext = Time.unscaledTime + 10f;
+            diagFrames = 0;
+        }
+#endif
         // Поки відкрите головне меню — HUD прихований.
         bool menuOpen = MainMenuController.IsOpen;
         group.alpha = Mathf.MoveTowards(group.alpha, menuOpen ? 0f : 1f, Time.unscaledDeltaTime * 3f);

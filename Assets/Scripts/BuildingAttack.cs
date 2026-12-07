@@ -34,7 +34,7 @@ public class BuildingAttack : MonoBehaviour
         if (UnitStatus.IsFrozenObject(this))
             return;
 
-        UnitTeam[] units = FindObjectsByType<UnitTeam>();
+        UnitTeam[] units = UnitTeam.Snapshot();
 
         UnitHealth unitTarget = null;
         float nearestDistance = attackRange;
@@ -80,7 +80,7 @@ public class BuildingAttack : MonoBehaviour
         if (!attacksBuildings)
             return;
 
-        BuildingHealth[] buildings = FindObjectsByType<BuildingHealth>();
+        BuildingHealth[] buildings = BuildingHealth.Snapshot();
 
         BuildingHealth buildingTarget = null;
         nearestDistance = attackRange;
