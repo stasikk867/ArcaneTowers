@@ -120,7 +120,7 @@ public static class UiArt
                 switch (g)
                 {
                     case Glyph.Play:
-                        d = Tri(Rotate(p - new Vector2(0.08f, 0f), -90f), 0.62f, 1.1f);
+                        d = Tri(Rotate(p + new Vector2(0.08f, 0f), 90f), 0.62f, 1.1f);
                         break;
                     case Glyph.Cards:
                         d = Mathf.Min(RoundBox(Rotate(p - new Vector2(-0.18f, 0f), 12f), new Vector2(0.32f, 0.5f), 0.08f),
@@ -134,9 +134,13 @@ public static class UiArt
                         d = Mathf.Min(Box(Rotate(p, 45f), new Vector2(0.12f, 0.7f)), Box(Rotate(p, -45f), new Vector2(0.12f, 0.7f)));
                         break;
                     case Glyph.Swords:
-                        d = Mathf.Min(Box(Rotate(p, 45f), new Vector2(0.08f, 0.75f)), Box(Rotate(p, -45f), new Vector2(0.08f, 0.75f)));
-                        d = Mathf.Min(d, Box(Rotate(p - new Vector2(-0.38f, -0.38f), 45f), new Vector2(0.25f, 0.06f)));
-                        d = Mathf.Min(d, Box(Rotate(p - new Vector2(0.38f, -0.38f), -45f), new Vector2(0.25f, 0.06f)));
+                        // Два схрещені мечі: лезо, гарда і руків'я.
+                        d = Mathf.Min(Tri(Rotate(p, 45f) - new Vector2(0f, 0.12f), 0.16f, 1.25f),
+                                      Tri(Rotate(p, -45f) - new Vector2(0f, 0.12f), 0.16f, 1.25f));
+                        d = Mathf.Min(d, Box(Rotate(p - new Vector2(-0.36f, -0.36f), -45f), new Vector2(0.24f, 0.07f)));
+                        d = Mathf.Min(d, Box(Rotate(p - new Vector2(0.36f, -0.36f), 45f), new Vector2(0.24f, 0.07f)));
+                        d = Mathf.Min(d, Box(Rotate(p - new Vector2(-0.6f, -0.6f), 45f), new Vector2(0.06f, 0.16f)));
+                        d = Mathf.Min(d, Box(Rotate(p - new Vector2(0.6f, -0.6f), -45f), new Vector2(0.06f, 0.16f)));
                         break;
                 }
                 px[y * size + x] = new Color(1f, 1f, 1f, Mathf.Clamp01(0.5f - d * 32f));

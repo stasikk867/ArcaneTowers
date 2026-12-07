@@ -120,7 +120,7 @@ public class MainMenuController : MonoBehaviour
 
         // Промені світла, що повільно обертаються за емблемою.
         rays = Img(root, UiArt.Rays(), new Color(1f, 0.8f, 1f, 0.35f));
-        Place(rays.rectTransform, new Vector2(0.5f, 1f), new Vector2(0f, 60f), new Vector2(520f, 520f));
+        Place(rays.rectTransform, new Vector2(0.5f, 1f), new Vector2(0f, 60f), new Vector2(760f, 760f));
         rays.rectTransform.pivot = new Vector2(0.5f, 0.5f);
         rays.rectTransform.anchoredPosition = new Vector2(0f, -90f);
 
@@ -444,7 +444,7 @@ public class MainMenuController : MonoBehaviour
             deckStrip.anchoredPosition = new Vector2(0f, 52f - (1f - e) * 60f);
 
             rays.rectTransform.localRotation = Quaternion.Euler(0f, 0f, Time.unscaledTime * 8f);
-            rays.color = new Color(1f, 0.8f, 1f, 0.25f + Mathf.Sin(Time.unscaledTime * 1.5f) * 0.08f);
+            rays.color = new Color(1f, 0.85f, 0.6f, 0.55f + Mathf.Sin(Time.unscaledTime * 1.5f) * 0.12f);
 
             for (int i = 0; i < sparks.Count; i++)
             {
