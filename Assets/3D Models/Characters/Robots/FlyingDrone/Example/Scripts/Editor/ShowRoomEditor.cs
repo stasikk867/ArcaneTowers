@@ -1,3 +1,6 @@
+// Arcane Towers: обгорнуто в UNITY_EDITOR, бо asmdef пакета включає цю папку в
+// звичайну (не-редакторську) збірку і через це гра не збиралась у програму.
+#if UNITY_EDITOR
 // Copyright (c) 2025 Erochin Semyon. All rights reserved
 // Licensed under the Standard Unity Asset Store EULA License for Unity users
 
@@ -51,3 +54,4 @@ namespace Voo.ShowRoom
         }
     }
 }
+#endif
