@@ -62,14 +62,17 @@ public class LaneRoute : MonoBehaviour
         if (unitTeam == null || HasCrossedBridge)
             return;
 
+        // Невеликий допуск: юніт зупиняється рівно в точці виходу з мосту,
+        // і через похибку float умова могла не спрацювати (ворог «стояв» за мостом).
+        const float eps = 0.05f;
         if (unitTeam.isPlayerUnit)
         {
-            if (transform.position.z >= bridgeZ + bridgeCrossingOffset)
+            if (transform.position.z >= bridgeZ + bridgeCrossingOffset - eps)
                 HasCrossedBridge = true;
         }
         else
         {
-            if (transform.position.z <= bridgeZ - bridgeCrossingOffset)
+            if (transform.position.z <= bridgeZ - bridgeCrossingOffset + eps)
                 HasCrossedBridge = true;
         }
     }
@@ -82,6 +85,9 @@ public class LaneRoute : MonoBehaviour
 
     return new Vector3(LaneX, height, crossingZ);
 }
+
+    // Позначити міст пройденим (запасний варіант для «сторожа» застрягання).
+    public void ForceCrossed() => HasCrossedBridge = true;
 
     public bool IsOnSameLane(Transform target)
     {

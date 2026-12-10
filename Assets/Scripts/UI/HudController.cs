@@ -575,6 +575,7 @@ public class HudController : MonoBehaviour
         UpdateEnergy();
         UpdateScore();
         UpdateBuildingBars();
+        UpdateUnitBars();
         UpdateHint();
         UpdateTooltip();
         UpdateBanner();
@@ -776,6 +777,83 @@ public class HudController : MonoBehaviour
 
             bar.label.text = b.CurrentHealth.ToString();
         }
+    }
+
+    // ---------- Смужки здоров'я над бійцями ----------
+    private class UnitBar
+    {
+        public RectTransform rect;
+        public Image fill;
+        public Image lag;
+        public float shown = 1f;
+        public float height;
+    }
+
+    private readonly Dictionary<UnitHealth, UnitBar> unitBars = new Dictionary<UnitHealth, UnitBar>();
+    private readonly List<UnitHealth> unitBarsToRemove = new List<UnitHealth>();
+
+    private UnitBar CreateUnitBar(UnitHealth h, bool player)
+    {
+        Image bg = Panel(root, "UnitHP", Vector2.zero, Vector2.zero, new Vector2(46f, 9f), new Color(0.04f, 0.04f, 0.07f, 0.85f));
+        bg.transform.SetAsFirstSibling();
+        bg.raycastTarget = false;
+
+        Image lag = NewImage(bg.rectTransform, "Lag", UiArt.RoundedRect(8), new Color(1f, 0.92f, 0.65f, 0.95f));
+        lag.type = Image.Type.Sliced;
+        Image fill = NewImage(bg.rectTransform, "Fill", UiArt.RoundedRect(8), player ? PlayerColor : EnemyColor);
+        fill.type = Image.Type.Sliced;
+        foreach (Image img in new[] { lag, fill })
+        {
+            img.raycastTarget = false;
+            RectTransform r = img.rectTransform;
+            r.anchorMin = Vector2.zero;
+            r.anchorMax = Vector2.one;
+            r.pivot = new Vector2(0f, 0.5f);
+            r.offsetMin = new Vector2(1.5f, 1.5f);
+            r.offsetMax = new Vector2(-1.5f, -1.5f);
+        }
+
+        Bounds bounds = GetBounds(h.gameObject);
+        return new UnitBar { rect = bg.rectTransform, fill = fill, lag = lag, height = Mathf.Max(0.6f, bounds.max.y - h.transform.position.y) };
+    }
+
+    private void UpdateUnitBars()
+    {
+        Camera cam = Camera.main;
+        if (cam == null) return;
+
+        foreach (UnitTeam t in UnitTeam.Snapshot())
+        {
+            if (t == null) continue;
+            UnitHealth h = t.GetComponent<UnitHealth>();
+            if (h == null || h.IsDestroyed || unitBars.ContainsKey(h)) continue;
+            unitBars[h] = CreateUnitBar(h, t.isPlayerUnit);
+        }
+
+        unitBarsToRemove.Clear();
+        foreach (var pair in unitBars)
+        {
+            UnitHealth h = pair.Key;
+            UnitBar bar = pair.Value;
+            if (h == null || h.IsDestroyed)
+            {
+                if (bar.rect != null) Destroy(bar.rect.gameObject);
+                unitBarsToRemove.Add(h);
+                continue;
+            }
+
+            Vector3 top = h.transform.position + Vector3.up * (bar.height + 0.18f);
+            Vector3 screen = cam.WorldToScreenPoint(top);
+            bar.rect.gameObject.SetActive(screen.z > 0f);
+            bar.rect.position = new Vector3(screen.x, screen.y, 0f);
+
+            float k = h.maxHealth > 0 ? Mathf.Clamp01((float)h.CurrentHealth / h.maxHealth) : 0f;
+            bar.fill.rectTransform.anchorMax = new Vector2(k, 1f);
+            bar.shown = Mathf.MoveTowards(bar.shown, k, Time.unscaledDeltaTime * 0.8f);
+            if (bar.shown < k) bar.shown = k;
+            bar.lag.rectTransform.anchorMax = new Vector2(bar.shown, 1f);
+        }
+        foreach (UnitHealth h in unitBarsToRemove) unitBars.Remove(h);
     }
 
     private void UpdateHint()

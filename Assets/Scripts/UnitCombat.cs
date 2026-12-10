@@ -28,6 +28,9 @@ public class UnitCombat : MonoBehaviour
     public Transform projectileSpawnPoint;
 
     private float nextAttackTime;
+
+    // Час останньої атаки (для «сторожа» застрягання в UnitMovement).
+    public float LastAttackTime { get; private set; } = -100f;
     private float nextSearchTime;
 
     // Подія атаки: використовується анімацією та звуком.
@@ -263,6 +266,7 @@ public class UnitCombat : MonoBehaviour
         if (target == null)
             return;
 
+        LastAttackTime = Time.time;
         OnAttack?.Invoke(target);
 
         // Вогняний дух: вибух по області та загибель.

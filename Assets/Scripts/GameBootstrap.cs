@@ -29,6 +29,7 @@ public static class GameBootstrap
 
     private static void InitScene()
     {
+        DetachManagersFromBuildings();
         ArenaLayout.Invalidate();
         MaterialFixer.FixScene();
         MainMenuController.Bootstrap();
@@ -37,5 +38,24 @@ public static class GameBootstrap
         ArenaDecorator.Bootstrap();
         ArenaStyler.Bootstrap();
         HudController.Bootstrap();
+    }
+
+    // ВАЖЛИВО: у сцені об'єкти GameManager і GolemSpawner лежать усередині
+    // EnemyRightTower. Коли цю башту руйнували (Destroy), разом із нею зникали
+    // таймер, енергія, колода і менеджер результату — час зупинявся, матч не
+    // закінчувався, а бійці стояли. Тут такі «службові» об'єкти виносимо в корінь
+    // сцени (позиція у світі зберігається). Канвази з HP-смугами не чіпаємо.
+    private static void DetachManagersFromBuildings()
+    {
+        foreach (BuildingHealth b in Object.FindObjectsByType<BuildingHealth>(FindObjectsInactive.Include))
+        {
+            for (int i = b.transform.childCount - 1; i >= 0; i--)
+            {
+                Transform child = b.transform.GetChild(i);
+                if (child.GetComponentInChildren<Canvas>(true) != null) continue;
+                if (child.GetComponentInChildren<Renderer>(true) != null) continue;
+                child.SetParent(null, true);
+            }
+        }
     }
 }

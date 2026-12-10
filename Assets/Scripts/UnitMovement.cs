@@ -64,7 +64,7 @@ public class UnitMovement : MonoBehaviour
         //    (раніше до переходу мосту юніт ігнорував ворогів і йшов далі).
         if (Time.time >= nextEnemyScan || !IsTargetValid(nearbyEnemy))
         {
-            nearbyEnemy = FindReachableEnemyUnit();
+            nearbyEnemy = Time.time < ignoreEnemiesUntil ? null : FindReachableEnemyUnit();
             nextEnemyScan = Time.time + 0.2f;
         }
 
@@ -102,6 +102,72 @@ public class UnitMovement : MonoBehaviour
             Vector3 position = transform.position;
             position.y = targetHeight;
             transform.position = position;
+        }
+
+        StuckWatchdog();
+    }
+
+    // ---------- Сторож застрягання ----------
+    // Якщо юніт довго не рухається і нікого не б'є — примусово шукаємо
+    // нову ціль (будь-яку ворожу будівлю), ігноруючи «недосяжних» ворогів.
+    private Vector3 watchPos;
+    private float watchTime;
+    private float ignoreEnemiesUntil;
+
+    private string NearestAnyUnitInfo()
+    {
+        string info = "-"; float best = 1.5f;
+        foreach (UnitMovement o in all)
+        {
+            if (o == this || o == null) continue;
+            float dd = HorizontalDistance(o.transform.position, transform.position);
+            if (dd < best) { best = dd; info = o.name + "@" + dd.ToString("F2"); }
+        }
+        return info;
+    }
+
+    private void StuckWatchdog()
+    {
+        Vector3 d = transform.position - watchPos;
+        d.y = 0f;
+        if (d.sqrMagnitude > 0.04f)
+        {
+            watchPos = transform.position;
+            watchTime = Time.time;
+            return;
+        }
+
+        bool attacking = myCombat != null &&
+            Time.time - myCombat.LastAttackTime < myCombat.attackCooldown + 0.4f;
+        if (attacking)
+        {
+            watchTime = Time.time;
+            return;
+        }
+
+        if (Time.time - watchTime < 0.6f)
+            return;
+
+#if UNITY_EDITOR
+        Debug.Log("STUCK " + name + " target=" + (currentTarget != null ? currentTarget.name : "null") +
+                  " crossed=" + laneRoute.HasCrossedBridge + " pos=" + transform.position.ToString("F1"));
+#endif
+        watchTime = Time.time;
+        nearbyEnemy = null;
+
+        // Юніт уже за серединою річки, але міст не зарахований — зараховуємо.
+        if (!laneRoute.HasCrossedBridge)
+        {
+            float rel = transform.position.z - laneRoute.bridgeZ;
+            if (myTeam.isPlayerUnit ? rel > 0f : rel < 0f)
+                laneRoute.ForceCrossed();
+        }
+        ignoreEnemiesUntil = Time.time + 1.5f;
+        if (laneRoute.HasCrossedBridge || myTeam.isFlying)
+        {
+            Transform b = FindNearestEnemyBuilding();
+            if (b != null) currentTarget = b;
+            nextTargetRefresh = Time.time + 1.5f;
         }
     }
 
@@ -147,6 +213,9 @@ public class UnitMovement : MonoBehaviour
         {
             if (other == this || other == null || other.myTeam == null) continue;
             if (other.myTeam.isFlying != myTeam.isFlying) continue;
+            // Розштовхуємо лише союзників: ворог, що стоїть на мосту, не повинен
+            // «відпихати» юніта назад (через це голем топтався на місці).
+            if (other.myTeam.isPlayerUnit != myTeam.isPlayerUnit) continue;
 
             Vector3 d = me - other.transform.position;
             d.y = 0f;
@@ -160,7 +229,9 @@ public class UnitMovement : MonoBehaviour
         }
 
         if (push.sqrMagnitude > 0f)
-            transform.position += Vector3.ClampMagnitude(push, moveSpeed * Time.deltaTime);
+            // Слабше за власний рух — юніт може протиснутися повз союзника
+            // (раніше поштовх дорівнював швидкості й юніт стояв за спиною іншого).
+            transform.position += Vector3.ClampMagnitude(push, moveSpeed * 0.55f * Time.deltaTime);
     }
 
     private bool IsTargetValid(Transform target)
@@ -369,7 +440,34 @@ public class UnitMovement : MonoBehaviour
         );
 
         if (distance > desiredDistance)
-            MoveHorizontally(targetPoint);
+            MoveHorizontally(RiverDetour(targetPoint));
+    }
+
+    // Якщо ціль на іншому березі — йдемо через найближчий міст, а не навпростець
+    // (раніше юніт упирався в берег і довго «тупцював» на місці).
+    private Vector3 RiverDetour(Vector3 targetPoint)
+    {
+        if (myTeam.isFlying || !ArenaLayout.Valid)
+            return targetPoint;
+
+        float rz = ArenaLayout.RiverZ;
+        float myRel = transform.position.z - rz;
+        float tRel = targetPoint.z - rz;
+        float edge = ArenaLayout.RiverHalfWidth + 0.15f;
+
+        // Обидва на одному березі (або ціль на самому мосту) — йдемо прямо.
+        if (Mathf.Sign(myRel) == Mathf.Sign(tRel) || Mathf.Abs(tRel) < edge && Mathf.Abs(myRel) < edge)
+            return targetPoint;
+
+        float lane = Mathf.Abs(transform.position.x - ArenaLayout.LeftLaneX) <=
+                     Mathf.Abs(transform.position.x - ArenaLayout.RightLaneX)
+            ? ArenaLayout.LeftLaneX : ArenaLayout.RightLaneX;
+
+        float mySide = Mathf.Sign(myRel);
+        if (Mathf.Abs(transform.position.x - lane) > 0.15f && Mathf.Abs(myRel) > ArenaLayout.RiverHalfWidth)
+            return new Vector3(lane, transform.position.y, rz + mySide * (edge + 0.2f));
+
+        return new Vector3(lane, transform.position.y, rz - mySide * (edge + 0.3f));
     }
 
     private Vector3 GetClosestTargetPoint(Transform target)
