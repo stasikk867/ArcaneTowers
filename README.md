@@ -98,4 +98,3 @@ Unity 6 · Universal Render Pipeline · C# · Input System · TextMeshPro · в�
 - Звуки й музика: [Kenney.nl](https://kenney.nl), RandomMind — ліцензія CC0.
 - 3D-моделі: пакети з Unity Asset Store (персонажі, дрон, рослинність і гори Holotna).
 - Ефекти частинок, іконки карт і частина текстур генеруються кодом.
-- Під час розробки використовувався AI-асистент Claude (аудит коду, графіка, ефекти, пошук помилок).
