@@ -28,6 +28,9 @@ public class UnitHealth : MonoBehaviour
 
     private void Awake()
     {
+        // Характеристики беруться з UnitData (Assets/Resources/Units), якщо файл є.
+        UnitData.ApplyToUnit(gameObject);
+
         currentHealth = maxHealth;
         initialized = true;
 

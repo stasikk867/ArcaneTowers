@@ -20,7 +20,31 @@ public static class CardLibrary
         public Kind kind;
     }
 
-    public static readonly Def[] All =
+    // Ціна, назва й опис бійців беруться з UnitData (Assets/Resources/Units);
+    // значення нижче — запасні, на випадок якщо файлу даних немає.
+    public static Def[] All
+    {
+        get
+        {
+            if (!synced)
+            {
+                synced = true;
+                foreach (Def d in all)
+                {
+                    UnitData data = d.kind == Kind.Unit ? UnitData.Get(d.id) : null;
+                    if (data == null) continue;
+                    d.cost = data.energyCost;
+                    if (!string.IsNullOrEmpty(data.title)) d.title = data.title;
+                    if (!string.IsNullOrEmpty(data.description)) d.description = data.description;
+                }
+            }
+            return all;
+        }
+    }
+
+    private static bool synced;
+
+    private static readonly Def[] all =
     {
         new Def { id = "warrior", title = "Воїн", cost = 3, kind = Kind.Unit, description = "Ближній бій. Б'є лише наземні цілі." },
         new Def { id = "archer", title = "Лучник", cost = 3, kind = Kind.Unit, description = "Стріляє здалеку, б'є і дронів." },
@@ -43,6 +67,7 @@ public static class CardLibrary
     private static void ResetStatics()
     {
         templateRoot = null; mageTemplate = null; spiritTemplate = null;
+        synced = false;
     }
 
     public static Def Get(string id) => Array.Find(All, d => d.id == id);
@@ -104,6 +129,7 @@ public static class CardLibrary
             if (sceneCards.TryGetValue(id, out CardDeckManager.Card existing))
             {
                 existing.id = id;
+                existing.energyCost = Get(id).cost; // ціна з UnitData
                 result.Add(existing);
                 continue;
             }
@@ -282,28 +308,15 @@ public static class CardLibrary
         glow.range = 1.2f;
         glow.intensity = 1.5f;
 
-        // Характеристики.
-        UnitHealth h = t.GetComponent<UnitHealth>();
-        if (h != null) h.maxHealth = 320;
-
+        // Характеристики (HP, шкода, дальність, швидкість) — у UnitData "mage".
+        // Тут лише те, що стосується вигляду: магічна куля з посоха замість стріли.
         UnitCombat c = t.GetComponent<UnitCombat>();
         if (c != null)
         {
-            c.damage = 90;
-            c.attackRange = 3.6f;
-            c.attackCooldown = 1.7f;
-            c.attacksGround = true;
-            c.attacksAir = true;
-            c.attacksBuildings = true;
-            c.attacksBuildingsOnly = false;
             c.usesProjectile = true;
             c.projectilePrefab = null;
             c.projectileSpawnPoint = staffOrb.transform;
-            c.splashRadius = 1.1f;
         }
-
-        UnitMovement mv = t.GetComponent<UnitMovement>();
-        if (mv != null) mv.moveSpeed = 0.9f;
 
         return t;
     }
@@ -355,26 +368,10 @@ public static class CardLibrary
         l.range = 1.5f;
         l.intensity = 2f;
 
-        UnitHealth h = t.GetComponent<UnitHealth>();
-        if (h != null) h.maxHealth = 130;
-
+        // Характеристики (HP, шкода, вибух, швидкість) — у UnitData "spirit".
         UnitCombat c = t.GetComponent<UnitCombat>();
         if (c != null)
-        {
-            c.damage = 170;
-            c.attackRange = 0.9f;
-            c.attackCooldown = 0.5f;
-            c.attacksGround = true;
-            c.attacksAir = false;
-            c.attacksBuildings = true;
-            c.attacksBuildingsOnly = false;
             c.usesProjectile = false;
-            c.explodeOnAttack = true;
-            c.explodeRadius = 1.3f;
-        }
-
-        UnitMovement mv = t.GetComponent<UnitMovement>();
-        if (mv != null) mv.moveSpeed = 1.9f;
 
         return t;
     }
@@ -406,7 +403,17 @@ public static class CardLibrary
     // Колода AI на складному рівні використовує й нових бійців.
     public static void ApplyToEnemy(EnemyAIController ai, int difficulty)
     {
-        if (ai == null || difficulty < 2) return;
+        if (ai == null) return;
+
+        // Ціни карт AI — з тих самих UnitData, що й у гравця.
+        foreach (EnemyAIController.EnemyCard c in ai.cards)
+        {
+            if (c == null || c.kind != EnemyAIController.CardKind.Unit) continue;
+            Def d = Get(IdFromName(c.cardName) ?? IdFromName(c.prefab != null ? c.prefab.name : null));
+            if (d != null) c.energyCost = d.cost;
+        }
+
+        if (difficulty < 2) return;
 
         GameObject mage = GetUnitPrefab("mage");
         if (mage == null) return;
@@ -420,7 +427,7 @@ public static class CardLibrary
             EnemyAIController.EnemyCard c = ai.cards[i];
             if (c != null && c.cardName != null && c.cardName.ToLowerInvariant().Contains("warrior"))
             {
-                ai.cards[i] = new EnemyAIController.EnemyCard { cardName = "Mage", kind = EnemyAIController.CardKind.Unit, prefab = mage, energyCost = 4 };
+                ai.cards[i] = new EnemyAIController.EnemyCard { cardName = "Mage", kind = EnemyAIController.CardKind.Unit, prefab = mage, energyCost = Get("mage").cost };
                 break;
             }
         }

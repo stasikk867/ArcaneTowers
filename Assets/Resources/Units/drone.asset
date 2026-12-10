@@ -1,0 +1,31 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: ca56bcd7596e42698687428f09cca223, type: 3}
+  m_Name: drone
+  m_EditorClassIdentifier: Assembly-CSharp::UnitData
+  id: drone
+  title: "Дрон"
+  description: "Літає. Воїни й голем його не дістають."
+  energyCost: 4
+  maxHealth: 250
+  moveSpeed: 1.5
+  isFlying: 1
+  damage: 100
+  attackRange: 3
+  attackCooldown: 1.5
+  attacksGround: 1
+  attacksAir: 1
+  attacksBuildings: 1
+  attacksBuildingsOnly: 0
+  splashRadius: 0
+  explodeOnAttack: 0
+  explodeRadius: 1.3
